@@ -16,8 +16,8 @@ from modules.shared.geo import MILES_PER_DEG_LAT, LatLon, cumulative_miles, have
 ALLOWED_STEPS_DEG = (0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0)
 MIN_RADIUS_MI = 30.0
 RADIUS_STEPS = 1.5  # corridor radius is at least 1.5 lattice steps
-# Generous box around the contiguous US, including the corridor margin (D-11).
-SERVICE_BOUNDS = {"min_lat": 18.0, "max_lat": 56.0, "min_lon": -132.0, "max_lon": -60.0}
+# The whole world, short of the poles: Web Mercator maps stop at ±85°, and no road goes further.
+MAX_ABS_LAT = 85.0
 _ON_LATTICE_TOLERANCE = 1e-6
 
 Node = tuple[float, float]  # (lon, lat), the order MapLibre/GeoJSON use
@@ -50,6 +50,12 @@ def _resample(route: Sequence[LatLon], spacing_mi: float) -> list[LatLon]:
     return [point_at(route, cum, total * k / count) for k in range(count + 1)]
 
 
+def _valid(lon: float, lat: float) -> bool:
+    # A corridor near the 180th meridian is cut there rather than wrapped to the far side of
+    # the map; roads barely cross it.
+    return -180.0 <= lon <= 180.0 and abs(lat) <= MAX_ABS_LAT
+
+
 def corridor_nodes(routes: Iterable[Sequence[LatLon]], step_deg: float) -> set[tuple[int, int]]:
     """Lattice indices ``(i, j)`` (lon = i·step, lat = j·step) within the corridor radius.
 
@@ -70,7 +76,7 @@ def corridor_nodes(routes: Iterable[Sequence[LatLon]], step_deg: float) -> set[t
                     math.ceil((p.lon - d_lon) / step_deg),
                     math.floor((p.lon + d_lon) / step_deg) + 1,
                 ):
-                    if (i, j) in found:
+                    if (i, j) in found or not _valid(i * step_deg, j * step_deg):
                         continue
                     if haversine_mi(p, LatLon(j * step_deg, i * step_deg)) <= radius:
                         found.add((i, j))
@@ -113,13 +119,12 @@ def validate_nodes(step_deg: float, nodes: Sequence[Sequence[float]], max_nodes:
         raise ValueError(f"nodes must contain between 1 and {max_nodes} points")
     clean: list[Node] = []
     seen: set[Node] = set()
-    b = SERVICE_BOUNDS
     for node in nodes:
         if len(node) != 2:
             raise ValueError("each node must be [lon, lat]")
         lon, lat = float(node[0]), float(node[1])
-        if not (b["min_lon"] <= lon <= b["max_lon"] and b["min_lat"] <= lat <= b["max_lat"]):
-            raise ValueError(f"node {lon},{lat} is outside the service area")
+        if not _valid(lon, lat):
+            raise ValueError(f"node {lon},{lat} is outside the map")
         for value in (lon, lat):
             if abs(value / step_deg - round(value / step_deg)) > _ON_LATTICE_TOLERANCE:
                 raise ValueError(f"node {lon},{lat} is not on the {step_deg}° lattice")

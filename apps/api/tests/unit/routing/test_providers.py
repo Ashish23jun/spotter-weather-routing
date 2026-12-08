@@ -91,6 +91,38 @@ def test_valhalla_error_codes(code: int, error: type[Exception]) -> None:
         provider.routes(A, B, gross_weight_lb=50_000)
 
 
+def test_valhalla_retries_a_no_path_answer_with_wider_snapping() -> None:
+    trip = {"legs": [_leg([A, B], [{"begin_shape_index": 0, "end_shape_index": 1, "time": 60}])]}
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        sent.append(body)
+        if "radius" not in body["locations"][0]:  # a truck-restricted city-centre street
+            return httpx.Response(400, json={"error_code": 442, "error": "No path"})
+        return httpx.Response(200, json={"trip": trip})
+
+    routes = _valhalla(handler).routes(A, B, gross_weight_lb=50_000)
+    assert len(routes) == 1
+    assert [loc.get("radius") for loc in sent[1]["locations"]] == [
+        valhalla.SNAP_RADIUS_M,
+        valhalla.SNAP_RADIUS_M,
+    ]
+
+
+def test_valhalla_first_try_snaps_exactly() -> None:
+    trip = {"legs": [_leg([A, B], [{"begin_shape_index": 0, "end_shape_index": 1, "time": 60}])]}
+    sent: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json={"trip": trip})
+
+    _valhalla(handler).routes(A, B, gross_weight_lb=50_000)
+    assert len(sent) == 1
+    assert all("radius" not in loc for loc in sent[0]["locations"])
+
+
 def test_valhalla_unknown_rejection_is_unavailable() -> None:
     provider = _valhalla(lambda _r: httpx.Response(400, json={"error_code": 999}))
     with pytest.raises(UpstreamUnavailableError):
@@ -132,6 +164,22 @@ def test_osrm_no_route() -> None:
     )
     with pytest.raises(NoRouteError):
         provider.routes(A, B, gross_weight_lb=0)
+
+
+@pytest.mark.parametrize(("moved_m", "ok"), [(40.0, True), (4_900.0, True), (5_534_803.0, False)])
+def test_osrm_refuses_a_point_moved_far_to_reach_a_road(moved_m: float, ok: bool) -> None:
+    # From London, OSRM answers "Ok" for New York by moving it to the coast of Portugal.
+    body = {
+        "code": "Ok",
+        "routes": [_osrm_route([A, B], [60], 60)],
+        "waypoints": [{"distance": 14.0}, {"distance": moved_m}],
+    }
+    provider = OsrmProvider(client_for(lambda _r: httpx.Response(200, json=body)))
+    if ok:
+        assert len(provider.routes(A, B, gross_weight_lb=0)) == 1
+    else:
+        with pytest.raises(NoRouteError, match="5,535 km"):
+            provider.routes(A, B, gross_weight_lb=0)
 
 
 def test_osrm_request_shape() -> None:

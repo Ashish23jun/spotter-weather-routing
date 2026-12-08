@@ -53,9 +53,12 @@ class FakeGeocoder:
         }
     )
 
-    def search(self, query: str, limit: int) -> list[Place]:
+    def search(self, query: str, limit: int, near: LatLon | None = None) -> list[Place]:
         place = self.places.get(query.lower())
         return [place] if place else []
+
+    def reverse(self, point: LatLon) -> Place | None:
+        return Place("Near Origin Town, KS", point.lat, point.lon) if point == ORIGIN else None
 
 
 @dataclass
@@ -113,7 +116,11 @@ def world(monkeypatch: pytest.MonkeyPatch) -> World:
         )  # fmt: skip
 
     monkeypatch.setattr(services, "trip_service", build)
-    monkeypatch.setattr(services, "geocoding_service", lambda: GeocodingService(FakeGeocoder()))
+    monkeypatch.setattr(
+        services,
+        "geocoding_service",
+        lambda: GeocodingService(FakeGeocoder(), reverse_geocoders=[FakeGeocoder()]),
+    )
     return w
 
 
@@ -134,6 +141,10 @@ def _plan_body(**overrides: Any) -> dict[str, Any]:
 
 def _plan(client: APIClient, **overrides: Any) -> Any:
     return client.post("/api/v1/plan/", _plan_body(**overrides), format="json")
+
+
+def _unix(iso: str) -> float:
+    return datetime.fromisoformat(iso).timestamp()
 
 
 def _error(response: Any) -> dict[str, Any]:
@@ -204,7 +215,46 @@ def test_overweight_and_fewer_routes_are_warnings(api_client: APIClient, world: 
     world.routes = [STRAIGHT]
     body = _plan(api_client, load_lb=50_000).json()
     assert [w["code"] for w in body["warnings"]] == ["OVERWEIGHT", "FEWER_ROUTES"]
+    assert "80,000 lb US federal limit" in body["warnings"][0]["message"]
     assert body["recommendation"]["criterion"] == "only_route"
+    assert body["driving_rules"] == "US"
+
+
+# --- worldwide (design doc D-11) -----------------------------------------------------------
+
+BERLIN = {"text": "Berlin, Germany", "lat": 52.52, "lon": 13.405}
+
+
+def test_a_european_trip_uses_eu_rest_rules(api_client: APIClient, world: World) -> None:
+    far = destination(ORIGIN, 90, 900)
+    world.routes = [raw_route(line(ORIGIN, 90, 900, 90))]
+    picked = {"text": "", "lat": far.lat, "lon": far.lon}
+    body = _plan(api_client, origin=BERLIN, destination=picked, interval_mi=50).json()
+    assert body["driving_rules"] == "EU"
+    assert body["origin"]["label"] == "Berlin, Germany"
+    first, second = body["routes"][0]["stops"][:2]
+    # 45 min break after 4.5 h of driving, then 11 h rest after 9 h (EC 561/2006).
+    assert first["type"] == "break"
+    assert _unix(first["end"]) - _unix(first["start"]) == 45 * 60
+    assert _unix(first["start"]) - _unix(body["departure"]) == 4.5 * 3600
+    assert second["type"] == "rest"
+    assert _unix(second["end"]) - _unix(second["start"]) == 11 * 3600
+
+
+def test_eu_weight_limit_is_40_tonnes(api_client: APIClient, world: World) -> None:
+    body = _plan(api_client, origin=BERLIN, load_lb=50_000).json()  # 85,000 lb gross
+    assert "OVERWEIGHT" not in [w["code"] for w in body["warnings"]]
+    body = _plan(api_client, origin=BERLIN, load_lb=60_000).json()  # 95,000 lb gross
+    assert "40 t" in body["warnings"][0]["message"]
+
+
+def test_elsewhere_the_us_rules_are_applied_and_said(api_client: APIClient, world: World) -> None:
+    pune = {"text": "Pune, Maharashtra, India", "lat": 18.52, "lon": 73.86}
+    body = _plan(api_client, origin=pune).json()
+    assert body["driving_rules"] == "US"
+    assert "RULES_ASSUMED" in [w["code"] for w in body["warnings"]]
+    no_hos = _plan(api_client, origin=pune, apply_hos=False).json()
+    assert "RULES_ASSUMED" not in [w["code"] for w in no_hos["warnings"]]
 
 
 # --- errors --------------------------------------------------------------------------------
@@ -236,11 +286,6 @@ def test_validation_errors_name_the_field(
     ("overrides", "code", "field"),
     [
         ({"destination": {"text": "Springfeld"}}, "LOCATION_NOT_FOUND", "destination"),
-        (
-            {"origin": {"text": "Honolulu", "lat": 21.3, "lon": -157.8}},
-            "OUT_OF_SERVICE_AREA",
-            "origin",
-        ),
         ({"destination": {"text": "Origin Town"}}, "SAME_LOCATION", "destination"),
     ],
 )
@@ -331,7 +376,7 @@ def test_heatmap_returns_49_hourly_values_per_node(api_client: APIClient, world:
 
 @pytest.mark.parametrize(
     "overrides",
-    [{"step_deg": 0.3}, {"nodes": []}, {"nodes": [[-100.0, 40.0, 1.0]]}, {"nodes": [[10.0, 40.0]]}],
+    [{"step_deg": 0.3}, {"nodes": []}, {"nodes": [[-100.0, 40.0, 1.0]]}, {"nodes": [[10.0, 86.0]]}],
 )
 def test_heatmap_rejects_bad_grids(
     api_client: APIClient, world: World, overrides: dict[str, Any]
@@ -351,6 +396,29 @@ def test_geocode(api_client: APIClient, world: World) -> None:
     assert response.json() == {
         "results": [{"label": "Dest City, KS", "lat": DEST.lat, "lon": DEST.lon}]
     }
+
+
+def test_geocode_accepts_a_nearby_bias(api_client: APIClient, world: World) -> None:
+    response = api_client.get("/api/v1/geocode/", {"q": "Dest City", "lat": 40, "lon": -100})
+    assert response.status_code == 200
+    assert response.json()["results"][0]["label"] == "Dest City, KS"
+    half = api_client.get("/api/v1/geocode/", {"q": "Dest City", "lat": 40})
+    assert half.status_code == 400
+
+
+def test_reverse_geocode_names_a_point(api_client: APIClient, world: World) -> None:
+    response = api_client.get("/api/v1/reverse-geocode/", {"lat": ORIGIN.lat, "lon": ORIGIN.lon})
+    assert response.json() == {"label": "Near Origin Town, KS", "lat": 40.0, "lon": -100.0}
+
+
+def test_reverse_geocode_falls_back_to_coordinates(api_client: APIClient, world: World) -> None:
+    response = api_client.get("/api/v1/reverse-geocode/", {"lat": -33.8688, "lon": 151.2093})
+    assert response.json()["label"] == "33.8688° S, 151.2093° E"
+
+
+def test_reverse_geocode_validates_the_point(api_client: APIClient, world: World) -> None:
+    response = api_client.get("/api/v1/reverse-geocode/", {"lat": 95, "lon": 0})
+    assert (response.status_code, _error(response)["field"]) == (400, "lat")
 
 
 def test_geocode_needs_a_query(api_client: APIClient, world: World) -> None:

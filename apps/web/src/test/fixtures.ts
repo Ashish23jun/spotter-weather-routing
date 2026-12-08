@@ -89,6 +89,7 @@ export function planFixture(): PlanResponse {
     load_lb: 42_000,
     interval_mi: 25,
     apply_hos: true,
+    driving_rules: 'US',
     provider: 'valhalla',
     truck_aware: true,
     routes: [

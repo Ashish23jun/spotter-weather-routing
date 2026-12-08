@@ -7,7 +7,8 @@
  */
 import type { Route, Stop } from '@spotter/api-client'
 
-import { formatDayTime, formatDuration, formatMiles } from '../../lib/format'
+import { formatDayTime, formatDuration } from '../../lib/format'
+import { type Units, unitsFor } from '../../lib/units'
 
 export type LngLat = [number, number]
 
@@ -118,7 +119,12 @@ export function truckAt(clock: RouteClock, elapsedSeconds: number): TruckState {
 }
 
 /** The truck's state in words, for the readout and the slider's spoken value. */
-export function describeTruck(truck: TruckState, routeId: string, hours: number): string {
+export function describeTruck(
+  truck: TruckState,
+  routeId: string,
+  hours: number,
+  units: Units = unitsFor('imperial'),
+): string {
   const name = `Truck ${routeId}`
   if (hours <= 0) return `${name} at the start`
   switch (truck.status.kind) {
@@ -128,9 +134,9 @@ export function describeTruck(truck: TruckState, routeId: string, hours: number)
       const { stop } = truck.status
       const length = formatDuration((Date.parse(stop.end) - Date.parse(stop.start)) / 1000)
       const kind = stop.type === 'break' ? 'break' : 'rest'
-      return `${name} on ${length} ${kind} at ${formatMiles(truck.mile)} until ${formatDayTime(stop.end)}`
+      return `${name} on ${length} ${kind} at ${units.distance(truck.mile)} until ${formatDayTime(stop.end)}`
     }
     default:
-      return `${name} at ${formatMiles(truck.mile)}`
+      return `${name} at ${units.distance(truck.mile)}`
   }
 }

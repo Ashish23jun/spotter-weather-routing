@@ -11,7 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Places in the contiguous US matching the query. */
+        /** Places anywhere matching the query, nearby ones first when lat/lon are given. */
         get: operations["geocode"];
         put?: never;
         post?: never;
@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reverse-geocode/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A name for a point. Falls back to its coordinates; never fails upstream. */
+        get: operations["reverseGeocode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -111,6 +128,12 @@ export interface components {
          * @enum {string}
          */
         CriterionEnum: "no_travel_mi" | "severe_mi" | "high_mi" | "avg_risk" | "total_seconds" | "distance_mi" | "only_route" | "identical";
+        /**
+         * @description * `US` - US
+         *     * `EU` - EU
+         * @enum {string}
+         */
+        DrivingRulesEnum: "US" | "EU";
         Error: {
             error: components["schemas"]["ErrorDetail"];
         };
@@ -219,6 +242,13 @@ export interface components {
             load_lb: number;
             interval_mi: number;
             apply_hos: boolean;
+            /**
+             * @description Whose rest-break and weight rules apply, from where the trip starts.
+             *
+             *     * `US` - US
+             *     * `EU` - EU
+             */
+            driving_rules: components["schemas"]["DrivingRulesEnum"];
             provider: string;
             truck_aware: boolean;
             routes: components["schemas"]["Route"][];
@@ -341,7 +371,10 @@ export interface operations {
     geocode: {
         parameters: {
             query: {
+                /** @description Rank places near here first. */
+                lat?: number;
                 limit?: number;
+                lon?: number;
                 q: string;
             };
             header?: never;
@@ -552,6 +585,44 @@ export interface operations {
                 };
             };
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    reverseGeocode: {
+        parameters: {
+            query: {
+                lat: number;
+                lon: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

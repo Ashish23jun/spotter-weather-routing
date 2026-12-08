@@ -707,3 +707,83 @@
 .button--secondary:hover {
   background: var(--accent-soft);
 }
+
+/* label row with "My location" / "On map" (design doc §12.2) */
+/* Actions sit right after the label: the far right is the swap button's. */
+.place-input__head {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.place-input__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.link-button {
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.link-button:hover:not(:disabled),
+.link-button.is-active {
+  background: var(--accent-soft);
+}
+
+.link-button:disabled {
+  color: var(--ink-muted);
+  cursor: progress;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* display units, in the panel header */
+.panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.unit-switch {
+  display: flex;
+  flex-shrink: 0;
+  gap: 2px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--surface-muted);
+  padding: 3px;
+}
+
+.unit-switch label {
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.unit-switch label.is-active {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
+}
+
+.unit-switch label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

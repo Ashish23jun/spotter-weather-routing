@@ -10,6 +10,9 @@ from modules.routing.types import NoRouteError, RawRoute
 from modules.shared.geo import LatLon, decode_polyline, haversine_mi
 
 _NO_ROUTE_CODES = frozenset({"NoRoute", "NoSegment", "NoMatch"})
+# OSRM moves each point to the nearest road it can route between, however far: New York, from
+# London, lands on the coast of Portugal. Further than this, the trip has no road route.
+MAX_SNAP_M = 5000
 
 
 def main_roads(route: dict[str, Any], top: int = 2) -> str:
@@ -71,4 +74,8 @@ class OsrmProvider:
             raise UpstreamUnavailableError("OSRM routing", str(body.get("code", ""))) from exc
         if data.get("code") != "Ok" or not data.get("routes"):
             raise NoRouteError(data.get("message", "no route"))
+        for waypoint in data.get("waypoints", []):
+            moved = float(waypoint.get("distance", 0))
+            if moved > MAX_SNAP_M:
+                raise NoRouteError(f"a point is {moved / 1000:,.0f} km from a connected road")
         return [parse_route(route) for route in data["routes"]]

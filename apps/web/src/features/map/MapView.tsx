@@ -10,22 +10,31 @@ import {
   ScaleControl,
 } from 'react-map-gl/maplibre'
 
+import { currentLocation, locationAlreadyAllowed } from '../../lib/geolocation'
 import { type MapStyleId, isBusyStyle, mapStyleUrl } from '../../lib/mapStyles'
+import { useUnits } from '../../lib/units'
 import type { HeatmapField } from '../heatmap/heatmap'
 import { HeatmapLayers } from '../heatmap/HeatmapLayers'
 import { TruckMarker } from '../playback/TruckMarker'
 import { useSelection } from '../selection/context'
+import { type PlaceField, type PlaceValue, type Point, useTripDraft } from '../trip/context'
+import { useSetPlaceAt } from '../trip/naming'
 import { selectedRoute } from '../planner/selection'
 import { CheckpointPopup, CheckpointTooltip } from './CheckpointPopup'
 import { checkpointKey, planGeoJson } from './geojson'
 import { Legend } from './Legend'
 import { INTERACTIVE_LAYERS } from './layerStyle'
 import { PlanLayers } from './PlanLayers'
+import { PlaceMarkers } from './PlaceMarkers'
 import { PlanMarkers } from './PlanMarkers'
 import './map.css'
 
-/** Contiguous US, the service area (design doc D-11). */
-const INITIAL_VIEW = { longitude: -96.5, latitude: 38.5, zoom: 3.6 }
+/** The whole world (design doc D-11); the map moves to the user once they share their location. */
+const INITIAL_VIEW = { longitude: -30, latitude: 30, zoom: 1.4 }
+/** How close to come to a single place (a city with its surroundings). */
+const PLACE_ZOOM = 9
+/** Below this zoom the view is a continent or more: its centre says nothing about "nearby". */
+const NEARBY_MIN_ZOOM = 4
 /** Room for the style switcher (top) and the timeline (bottom) when fitting a plan. */
 const FIT_PADDING = { top: 72, bottom: 120, left: 56, right: 64 }
 
@@ -33,6 +42,19 @@ interface MapViewProps {
   styleId: MapStyleId
   plan: PlanResponse | undefined
   heatmap: { field: HeatmapField | null; visible: boolean }
+  /** A pin was dragged to a new place (the workspace re-plans a shown trip). */
+  onPlaceMoved?: (field: PlaceField, place: PlaceValue) => void
+}
+
+const FIELD_NAMES: Record<PlaceField, string> = { origin: 'start', destination: 'destination' }
+
+function boundsOf(points: Point[]): [[number, number], [number, number]] {
+  const lons = points.map((p) => p.lon)
+  const lats = points.map((p) => p.lat)
+  return [
+    [Math.min(...lons), Math.min(...lats)],
+    [Math.max(...lons), Math.max(...lats)],
+  ]
 }
 
 type Hover = { kind: 'checkpoint'; key: string } | { kind: 'route'; route: string } | null
@@ -40,9 +62,13 @@ type Hover = { kind: 'checkpoint'; key: string } | { kind: 'route'; route: strin
 /** `unsupported`: no map at all (no WebGL). `basemap`: the style or its tiles failed to load. */
 type Failure = 'unsupported' | 'basemap' | null
 
-export function MapView({ styleId, plan, heatmap }: MapViewProps) {
+export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) {
   const mapRef = useRef<MapRef>(null)
   const { selectedId, select, focus, setFocus } = useSelection()
+  const draft = useTripDraft()
+  const { picking, setPicking } = draft
+  const setPlaceAt = useSetPlaceAt()
+  const units = useUnits()
   const [hover, setHover] = useState<Hover>(null)
   const [failure, setFailure] = useState<Failure>(null)
   // Bumped by "Try again": a new key builds a new map.
@@ -72,6 +98,44 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
     if (geo) mapRef.current?.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 900 })
   }, [geo])
 
+  // Places set before there is a plan (typed, located, picked): show them, unless already in view.
+  const draftPoints = useMemo(
+    () => [draft.origin.point, draft.destination.point].filter((p): p is Point => p !== undefined),
+    [draft.origin.point, draft.destination.point],
+  )
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || geo || draftPoints.length === 0) return
+    const view = map.getBounds()
+    const close = map.getZoom() >= NEARBY_MIN_ZOOM
+    if (close && draftPoints.every((p) => view.contains([p.lon, p.lat]))) return
+    if (draftPoints.length === 1) {
+      const [p] = draftPoints as [Point]
+      map.flyTo({
+        center: [p.lon, p.lat],
+        zoom: Math.max(map.getZoom(), PLACE_ZOOM),
+        duration: 900,
+      })
+    } else {
+      map.fitBounds(boundsOf(draftPoints), { padding: FIT_PADDING, duration: 900, maxZoom: 12 })
+    }
+  }, [draftPoints, geo])
+
+  // Picking a place on the map: Escape gives up.
+  useEffect(() => {
+    if (!picking) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPicking(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [picking, setPicking])
+
+  async function movePlace(field: PlaceField, point: Point) {
+    const place = await setPlaceAt(field, point)
+    onPlaceMoved?.(field, place)
+  }
+
   // A checkpoint picked in the table: bring it into view if it is off screen.
   useEffect(() => {
     const map = mapRef.current
@@ -91,6 +155,11 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
   }
 
   function onClick(event: MapLayerMouseEvent) {
+    if (picking) {
+      void setPlaceAt(picking, { lat: event.lngLat.lat, lon: event.lngLat.lng })
+      setPicking(null)
+      return
+    }
     const hit = featureAt(event)
     if (hit?.kind === 'checkpoint') {
       const found = checkpoints.get(hit.key)
@@ -123,7 +192,7 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
       dragRotate={false}
       pitchWithRotate={false}
       interactiveLayerIds={geo ? INTERACTIVE_LAYERS : []}
-      cursor={hover ? 'pointer' : 'grab'}
+      cursor={picking ? 'crosshair' : hover ? 'pointer' : 'grab'}
       onMouseMove={(e) => {
         const next = featureAt(e)
         // Mouse moves fire constantly; re-render only when the hovered feature changes.
@@ -136,8 +205,23 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
       onIdle={() => {
         renderedStyle.current = styleId
       }}
+      onMoveEnd={(e) => {
+        const { lng, lat } = e.target.getCenter()
+        draft.setViewCenter(e.target.getZoom() >= NEARBY_MIN_ZOOM ? { lat, lon: lng } : null)
+      }}
       onLoad={(e) => {
-        if (geo) e.target.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 0 })
+        const map = e.target
+        if (geo) map.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 0 })
+        // Allowed on an earlier visit: use it without asking again, and start the map there.
+        void locationAlreadyAllowed()
+          .then((allowed) => (allowed ? currentLocation() : null))
+          .then((location) => {
+            if (!location) return
+            draft.setUserLocation(location)
+            if (!geo && draftPoints.length === 0)
+              map.flyTo({ center: [location.lon, location.lat], zoom: PLACE_ZOOM, duration: 1200 })
+          })
+          .catch(() => {}) // a silent attempt: the "My location" button reports problems
       }}
       onError={(e) => {
         const url = (e.error as { url?: unknown } | undefined)?.url
@@ -148,7 +232,22 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
       }}
     >
       <NavigationControl position="top-right" showCompass={false} />
-      <ScaleControl position="bottom-right" unit="imperial" />
+      <PlaceMarkers
+        origin={draft.origin}
+        destination={draft.destination}
+        plan={plan}
+        userLocation={draft.userLocation}
+        onMove={(field, point) => void movePlace(field, point)}
+      />
+      {picking && (
+        <div className="map-pick">
+          <output>Tap the map to set the {FIELD_NAMES[picking]}.</output>
+          <button type="button" onClick={() => setPicking(null)}>
+            Cancel
+          </button>
+        </div>
+      )}
+      <ScaleControl position="bottom-right" unit={units.system} />
 
       {geo && plan && active && (
         <>

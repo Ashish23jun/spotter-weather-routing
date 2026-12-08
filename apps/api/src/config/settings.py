@@ -123,6 +123,7 @@ PROVIDERS = {
     "OPEN_METEO_URL": env_str("OPEN_METEO_URL", default="https://api.open-meteo.com"),
     "OPEN_METEO_API_KEY": env_str("OPEN_METEO_API_KEY", default=""),
     "PHOTON_URL": env_str("PHOTON_URL", default="https://photon.komoot.io"),
+    "NOMINATIM_URL": env_str("NOMINATIM_URL", default="https://nominatim.openstreetmap.org"),
     "OPEN_METEO_GEOCODING_URL": env_str(
         "OPEN_METEO_GEOCODING_URL", default="https://geocoding-api.open-meteo.com"
     ),

@@ -1,9 +1,10 @@
 import type { PlanResponse, Route } from '@spotter/api-client'
 import { useEffect, useId, useRef } from 'react'
 
-import { formatDayTime, formatDuration, formatMiles } from '../../lib/format'
+import { formatDayTime, formatDuration } from '../../lib/format'
 import { reveal } from '../../lib/reveal'
 import { explainCheckpoint, riskInfo } from '../../lib/risk'
+import { useUnits } from '../../lib/units'
 import { RiskBar } from './RiskBar'
 
 interface RouteCardsProps {
@@ -44,6 +45,7 @@ interface RouteCardProps {
 }
 
 function RouteCard({ route, loadLb, name, selected, onSelect }: RouteCardProps) {
+  const units = useUnits()
   const { metrics } = route
   const worst = route.checkpoints.find((c) => c.seq === metrics.worst_checkpoint_seq)
   const max = riskInfo(metrics.max_level)
@@ -89,7 +91,7 @@ function RouteCard({ route, loadLb, name, selected, onSelect }: RouteCardProps) 
       <dl className="route-card__stats">
         <div>
           <dt>Distance</dt>
-          <dd>{formatMiles(route.distance_mi)}</dd>
+          <dd>{units.distance(route.distance_mi)}</dd>
         </div>
         <div>
           <dt>Driving</dt>
@@ -119,7 +121,7 @@ function RouteCard({ route, loadLb, name, selected, onSelect }: RouteCardProps) 
         Average risk <strong>{metrics.avg_risk.toFixed(2)}</strong>
         {worst && worst.level > 0 && (
           <>
-            {' · '}worst at mile {Math.round(worst.mile)}: {explainCheckpoint(worst, loadLb)}
+            {' · '}worst at {units.position(worst.mile)}: {explainCheckpoint(worst, loadLb, units)}
           </>
         )}
       </p>

@@ -85,13 +85,21 @@ def test_falls_back_to_car_router(error: Exception) -> None:
     assert [w.code for w in result.warnings] == ["PROVIDER_FALLBACK"]
 
 
-def test_no_route_is_a_domain_error_not_a_fallback() -> None:
-    truck = FakeRouter("truck", True, NoRouteError("island"))
+def test_no_truck_route_falls_back_to_the_road_network_and_says_so() -> None:
+    truck = FakeRouter("truck", True, NoRouteError("restricted centre"))
     car = FakeRouter("car", False, [EAST])
+    result = RoutingService(truck, car).get_routes(ORIGIN, DEST, gross_weight_lb=70_000)
+    assert result.provider == "car"
+    assert not result.truck_aware
+    assert "NO_TRUCK_ROUTE" in [n.code for n in result.warnings]
+
+
+def test_no_road_at_all_is_a_domain_error() -> None:
+    truck = FakeRouter("truck", True, NoRouteError("island"))
+    car = FakeRouter("car", False, NoRouteError("island"))
     with pytest.raises(ApiError) as info:
         RoutingService(truck, car).get_routes(ORIGIN, DEST, gross_weight_lb=70_000)
     assert info.value.code == "NO_ROUTE"
-    assert car.calls == []
 
 
 def test_tops_up_with_via_routes() -> None:

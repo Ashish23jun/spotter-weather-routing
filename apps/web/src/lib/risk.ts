@@ -1,5 +1,7 @@
 import type { Checkpoint, RiskLevel } from '@spotter/api-client'
 
+import { type Units, unitsFor } from './units'
+
 type MilesKey = 'low' | 'moderate' | 'high' | 'severe' | 'no_travel'
 
 export interface RiskLevelInfo {
@@ -43,21 +45,31 @@ const CONDITION_LABEL: Record<Factor['condition'], string> = {
 
 const UNITS: Record<Factor['condition'], string> = { wind: 'mph', rain: 'in/hr', snow: 'in/hr' }
 
-function formatFactorValue(factor: Factor): string {
+/** The rule's own (imperial) value; in metric, the metric value first with it in brackets. */
+function formatFactorValue(factor: Factor, units: Units): string {
   const digits = factor.condition === 'wind' ? 1 : 2
-  return `${factor.value.toFixed(digits)} ${UNITS[factor.condition]}`
+  const rule = `${factor.value.toFixed(digits)} ${UNITS[factor.condition]}`
+  if (units.system === 'imperial') return rule
+  const shown = factor.condition === 'wind' ? units.speed(factor.value) : units.rate(factor.value)
+  return `${shown} (${rule})`
 }
 
 /**
  * Why a checkpoint has its level, in one line (FR-5), for example
  * "Wind 47.0 mph with a 35,000 lb load → No Travel (load rule)".
  */
-export function explainCheckpoint(checkpoint: Checkpoint, loadLb: number): string {
+export function explainCheckpoint(
+  checkpoint: Checkpoint,
+  loadLb: number,
+  units: Units = unitsFor('imperial'),
+): string {
   const factor =
     checkpoint.factors.find((f) => f.condition === checkpoint.dominant) ?? checkpoint.factors[0]
   const level = riskInfo(checkpoint.level).label
   if (!factor) return level
-  const what = `${CONDITION_LABEL[factor.condition]} ${formatFactorValue(factor)}`
+  const what = `${CONDITION_LABEL[factor.condition]} ${formatFactorValue(factor, units)}`
   if (factor.rule === 'THRESHOLD') return `${what} → ${level}`
-  return `${what} with a ${loadLb.toLocaleString('en-US')} lb load → ${level} (load rule)`
+  const pounds = `${loadLb.toLocaleString('en-US')} lb`
+  const load = units.system === 'imperial' ? pounds : `${units.weight(loadLb)} (${pounds})`
+  return `${what} with a ${load} load → ${level} (load rule)`
 }

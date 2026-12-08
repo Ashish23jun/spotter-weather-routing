@@ -11,6 +11,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Worldwide trips, with places set the way ride-hailing apps do it:
+  - Place search anywhere in the world, nearest to the user (or the map view) first
+  - **My location** fills a field from the browser's location and names it; a "you are here"
+    dot on the map. Blocked or unavailable location is explained, and nothing else depends on it.
+  - **On map**: tap the map to set the origin or destination (Esc cancels)
+  - Draggable origin and destination pins, before and after planning; dragging a planned trip's
+    pin plans it again from there
+  - `GET /api/v1/reverse-geocode`: Photon, then Nominatim (1 request/s), then the coordinates
+- Rest breaks by the rules where the trip starts: US (FMCSA) in North America, EU 561/2006 in
+  Europe (9 h driving, 45 min break after 4.5 h, 11 h rest, 40 t gross), and US rules elsewhere
+  with a `RULES_ASSUMED` warning. The plan reports `driving_rules`.
+- Display units: a mi · lb / km · kg switch in the header, metric by default outside the US,
+  Liberia and Myanmar, and remembered. The load can be typed in kilograms; the API stays in
+  miles and pounds, and risk explanations keep the rule's own value in brackets.
+- Clear answers when no road connects two places (`NO_ROUTE`, for example across a sea), and
+  `NO_TRUCK_ROUTE` when a truck-restricted centre blocks the truck router.
 - M6 hardening:
   - The map loads after the planner (lazy chunk). If its code fails or it throws, an error
     boundary offers Try again while the planner keeps working.
@@ -88,6 +104,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Trips are no longer limited to the contiguous US (decision D-11 revised in the design doc):
+  `OUT_OF_SERVICE_AREA` is gone, and the heatmap accepts any corridor on the map.
+- The map opens on the whole world and frames the places as they are set.
 - CI actions moved to their Node 24 releases (checkout v7, setup-node v7, setup-uv v10,
   pnpm/action-setup v6).
 - The JavaScript budget now covers what the first paint needs (≤ 100 KB Brotli; 76 KB measured)
@@ -95,6 +114,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Berlin → Munich failed with `NO_ROUTE`: Valhalla's truck profile refuses points in
+  truck-restricted city centres. It now retries with a 1 km snapping radius, then falls back to
+  the car network with a warning.
+- OSRM "routed" New York from London by snapping New York to a road in Portugal; a point more
+  than 5 km from any road now means there is no route.
 - React was bundled into the MapLibre chunk, which put the whole map engine on the first paint;
   MapLibre now loads only with the map.
 - Hashed assets were never cached as immutable (the rule didn't match Vite's file names).

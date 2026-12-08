@@ -117,7 +117,8 @@ def test_validate_accepts_grid_output() -> None:
         (0.5, [[-90.0, 40.0]] * 3, "between 1 and"),  # over max_nodes=2
         (0.5, [[-90.0]], r"\[lon, lat\]"),
         (0.5, [[-90.1, 40.0]], "lattice"),
-        (0.5, [[10.0, 50.0]], "service area"),
+        (0.5, [[10.0, 86.0]], "outside the map"),
+        (0.5, [[180.5, 50.0]], "outside the map"),
         (0.5, [[-90.0, 40.0], [-90.0, 40.0]], "duplicate"),
     ],
 )

@@ -8,7 +8,7 @@ from modules.shared.geo import LatLon
 
 @dataclass(frozen=True, slots=True)
 class Place:
-    label: str  # e.g. "Springfield, IL" or "1600 Pennsylvania Ave NW, Washington, DC"
+    label: str  # e.g. "Springfield, IL" or "Pune, Maharashtra, India"
     lat: float
     lon: float
 
@@ -20,6 +20,15 @@ class Place:
 class Geocoder(Protocol):
     name: str
 
-    def search(self, query: str, limit: int) -> list[Place]:
-        """Places in the contiguous US matching ``query``, best first."""
+    def search(self, query: str, limit: int, near: LatLon | None = None) -> list[Place]:
+        """Places anywhere in the world matching ``query``, best first; ``near`` ranks nearby
+        places higher without hiding well-known ones far away."""
+        ...
+
+
+class ReverseGeocoder(Protocol):
+    name: str
+
+    def reverse(self, point: LatLon) -> Place | None:
+        """The nearest named place to ``point``, or ``None`` if there is none."""
         ...

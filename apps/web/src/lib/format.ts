@@ -10,14 +10,6 @@ export function formatDuration(seconds: number, { compact = false } = {}): strin
   return `${hours}${h} ${String(minutes).padStart(2, '0')}${m}`
 }
 
-/** "1,061 mi", with a no-break space so the unit never wraps away from the number. */
-export function formatMiles(miles: number, digits = 0): string {
-  return `${miles.toLocaleString('en-US', {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  })}\u00a0mi`
-}
-
 /** Used only to read the time-zone abbreviation. */
 const dateTime = new Intl.DateTimeFormat('en-US', {
   weekday: 'short',

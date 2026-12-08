@@ -11,6 +11,7 @@ from functools import cache
 from django.conf import settings
 
 from core.http import HttpClient
+from modules.geocoding.providers.nominatim import NominatimReverseGeocoder
 from modules.geocoding.providers.open_meteo import OpenMeteoGeocoder
 from modules.geocoding.providers.photon import PhotonGeocoder
 from modules.geocoding.service import GeocodingService
@@ -39,10 +40,17 @@ def _client(provider: str, url_key: str, timeout_s: float, retries: int = 2) -> 
 
 @cache
 def geocoding_service() -> GeocodingService:
+    photon = PhotonGeocoder(_client("Photon", "PHOTON_URL", PHOTON_TIMEOUT_S, retries=0))
     return GeocodingService(
-        PhotonGeocoder(_client("Photon", "PHOTON_URL", PHOTON_TIMEOUT_S, retries=0)),
+        photon,
         OpenMeteoGeocoder(
             _client("Open-Meteo geocoding", "OPEN_METEO_GEOCODING_URL", GEOCODING_TIMEOUT_S)
+        ),
+        reverse_geocoders=(
+            photon,
+            NominatimReverseGeocoder(
+                _client("Nominatim", "NOMINATIM_URL", GEOCODING_TIMEOUT_S, retries=0)
+            ),
         ),
     )
 

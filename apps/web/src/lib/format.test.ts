@@ -1,4 +1,4 @@
-import { formatDuration, formatMiles, nextHalfHour, toLocalInputValue } from './format'
+import { formatDuration, nextHalfHour, toLocalInputValue } from './format'
 
 describe('format', () => {
   it.each([
@@ -13,11 +13,6 @@ describe('format', () => {
   it('has a compact duration form', () => {
     expect(formatDuration(13_680, { compact: true })).toBe('3h 48m')
     expect(formatDuration(600, { compact: true })).toBe('10m')
-  })
-
-  it('formats miles with grouping', () => {
-    expect(formatMiles(1_060.6)).toBe('1,061\u00a0mi')
-    expect(formatMiles(12.34, 1)).toBe('12.3\u00a0mi')
   })
 
   it('rounds the default departure up to the next half hour', () => {

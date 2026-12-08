@@ -2,6 +2,7 @@ import type { PlanResponse, Route } from '@spotter/api-client'
 import { useId, useMemo } from 'react'
 
 import { formatDayTime, formatDuration } from '../../lib/format'
+import { useUnits } from '../../lib/units'
 import { MAX_HOURS, PAGE_HOURS, STEP_HOURS, usePlayback } from './context'
 import './playback.css'
 import { describeTruck, routeClock, truckAt } from './truck'
@@ -30,7 +31,8 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
   const at = new Date(Date.parse(plan.departure) + hours * 3_600_000).toISOString()
   const when = formatDayTime(at)
   const after = hours > 0 ? `+${formatDuration(hours * 3600, { compact: true })}` : 'Departure'
-  const truck = describeTruck(truckAt(clock, hours * 3600), route.id, hours)
+  const units = useUnits()
+  const truck = describeTruck(truckAt(clock, hours * 3600), route.id, hours, units)
 
   return (
     <section className="timeline" aria-label="Forecast timeline">

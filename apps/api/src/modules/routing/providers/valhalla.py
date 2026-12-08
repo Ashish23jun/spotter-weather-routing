@@ -14,6 +14,10 @@ LB_PER_METRIC_TON = 2204.62
 TOP_SPEED_KMH = 105  # ≈ 65 mph (design doc §6.1)
 _NO_ROUTE_CODES = frozenset({170, 171, 172, 442, 443})
 _DISTANCE_LIMIT_CODES = frozenset({154})
+# A point in a city centre often snaps to a street trucks may not use (pedestrian zones, access
+# restrictions), and Valhalla then finds no truck path at all. After a no-path answer we try
+# once more letting each end snap to any road within this radius, like a depot near the centre.
+SNAP_RADIUS_M = 1000
 _DIRECTION_SUFFIX = re.compile(r"\s+(North|South|East|West|N|S|E|W)$", re.IGNORECASE)
 
 
@@ -58,8 +62,10 @@ def parse_trip(trip: dict[str, Any]) -> RawRoute:
     return RawRoute(tuple(points), tuple(seconds), main_roads(maneuvers), "valhalla")
 
 
-def _location(point: LatLon, *, through: bool = False) -> dict[str, Any]:
+def _location(point: LatLon, *, through: bool = False, radius_m: int = 0) -> dict[str, Any]:
     loc: dict[str, Any] = {"lat": round(point.lat, 6), "lon": round(point.lon, 6)}
+    if radius_m:
+        loc["radius"] = radius_m
     if through:
         loc |= {"type": "through", "search_filter": {"min_road_class": "primary"}}
     return loc
@@ -81,10 +87,26 @@ class ValhallaProvider:
         via: LatLon | None = None,
         alternates: int = 0,
     ) -> list[RawRoute]:
-        locations = [_location(origin)]
+        try:
+            return self._routes(origin, destination, gross_weight_lb, via, alternates, 0)
+        except NoRouteError:
+            return self._routes(
+                origin, destination, gross_weight_lb, via, alternates, SNAP_RADIUS_M
+            )
+
+    def _routes(
+        self,
+        origin: LatLon,
+        destination: LatLon,
+        gross_weight_lb: float,
+        via: LatLon | None,
+        alternates: int,
+        radius_m: int,
+    ) -> list[RawRoute]:
+        locations = [_location(origin, radius_m=radius_m)]
         if via is not None:
             locations.append(_location(via, through=True))
-        locations.append(_location(destination))
+        locations.append(_location(destination, radius_m=radius_m))
         payload: dict[str, Any] = {
             "locations": locations,
             "costing": "truck",

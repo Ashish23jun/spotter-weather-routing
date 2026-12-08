@@ -21,7 +21,6 @@ from modules.risk.rules import RiskAssessment, assess, risk_index
 from modules.routing.service import Notice, RoutingService
 from modules.routing.types import RawRoute
 from modules.shared.geo import LatLon, haversine_mi, simplify
-from modules.shared.us import in_conus_bounds
 from modules.trips.checkpoints import (
     ALLOWED_INTERVALS_MI,
     Checkpoint,
@@ -38,6 +37,7 @@ from modules.trips.eta import (
     hos_stops,
 )
 from modules.trips.heatmap import build_grid, validate_nodes
+from modules.trips.regions import rules_for
 from modules.trips.segments import risk_segments
 from modules.weather.codes import describe
 from modules.weather.sampling import (
@@ -51,7 +51,6 @@ from modules.weather.service import WeatherService
 
 ROUTE_IDS = ("A", "B", "C")
 SAME_LOCATION_MI = 1.0
-LEGAL_GROSS_LB = 80_000
 SIMPLIFY_TOLERANCE_MI = 0.02  # ~30 m: invisible at any zoom a trip is viewed at
 HEATMAP_HOURS = 48
 
@@ -127,12 +126,6 @@ class TripService:
 
     def _resolve(self, place: PlaceInput, field: str) -> Place:
         if place.point is not None:
-            if not in_conus_bounds(place.point):
-                raise ApiError(
-                    "OUT_OF_SERVICE_AREA",
-                    "Only locations in the contiguous United States are supported.",
-                    field=field,
-                )
             return Place(
                 place.text or f"{place.point.lat:.4f}, {place.point.lon:.4f}",
                 place.point.lat,
@@ -158,12 +151,19 @@ class TripService:
             )
 
         notices: list[Notice] = []
+        rules = rules_for(origin.point)
         gross_lb = req.load_lb + self.config.tare_lb
-        if gross_lb > LEGAL_GROSS_LB:
+        if gross_lb > rules.legal_gross_lb:
             notices.append(Notice(
                 "OVERWEIGHT",
-                f"Load plus truck ({gross_lb:,.0f} lb) exceeds the 80,000 lb federal limit; "
+                f"Load plus truck ({gross_lb:,.0f} lb) exceeds {rules.weight_limit_label}; "
                 "an overweight permit is required.",
+            ))  # fmt: skip
+        if rules.assumed and req.apply_hos:
+            notices.append(Notice(
+                "RULES_ASSUMED",
+                "Rest breaks follow US rules (11 h driving, 30 min break, 10 h off duty): this "
+                "region has no common standard we model. Check the local rules.",
             ))  # fmt: skip
         routing = self.routing.get_routes(origin.point, destination.point, gross_weight_lb=gross_lb)
         notices.extend(routing.warnings)
@@ -177,7 +177,7 @@ class TripService:
             )
         tracks = [(raw, t) for raw, t in tracks if t.length_mi <= self.config.max_trip_mi]
 
-        policy: HosPolicy = HosPolicy() if req.apply_hos else NO_HOS
+        policy: HosPolicy = rules.hos if req.apply_hos else NO_HOS
         departure = req.departure.timestamp()
         plans: list[_RoutePlan] = []
         for route_id, (raw, track) in zip(ROUTE_IDS, tracks, strict=False):
@@ -236,6 +236,7 @@ class TripService:
             "load_lb": req.load_lb,
             "interval_mi": req.interval_mi,
             "apply_hos": req.apply_hos,
+            "driving_rules": rules.region.value,
             "provider": routing.provider,
             "truck_aware": routing.truck_aware,
             "routes": sorted(route_payloads, key=lambda r: r["id"]),

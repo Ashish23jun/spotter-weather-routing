@@ -71,7 +71,7 @@ The assessment asks for a web app that helps a truck driver choose the safest ro
 - Live traffic, road closures, bridge clearances, hazmat routing.
 - Fuel-stop planning and the full HOS rule set (70-hour/8-day cycle, sleeper-berth split). See the simplified HOS model in §6.3.
 - Mobile-native apps. The web app is responsive, but it's built for desktop first.
-- Areas outside the contiguous United States (see D-11).
+- Country-specific trucking law beyond the US and EU driving-time rules (§6.3, D-11).
 
 ---
 
@@ -99,9 +99,10 @@ Each requirement lists acceptance criteria (**AC**) that we test against.
 - Fields:
   - origin and destination (with autocomplete)
   - departure date and time (local, defaults to the next half hour)
-  - load weight in lb
-  - sampling interval of 10, 25 or 50 mi (default 25)
-- **AC:** the user can type free text without picking a suggestion; the backend geocodes it. Invalid input shows a message next to the field and is never silently corrected.
+  - load weight in lb (or kg when the display units are metric; sent in lb)
+  - sampling interval of 10, 25 or 50 mi (default 25; shown as 16, 40 or 80 km in metric)
+- Places can be anywhere in the world, and are set in four ways, as in a ride-hailing app: typed (suggestions near the user first), **My location** (browser geolocation, then named by reverse geocoding), **On map** (tap a point), or by **dragging** a pin, which plans the trip again from there.
+- **AC:** the user can type free text without picking a suggestion; the backend geocodes it. Invalid input shows a message next to the field and is never silently corrected. A blocked or unavailable location explains itself and leaves every other way open.
 
 ### FR-2 Three route options
 - The routing provider is asked for 3 truck routes (the main route plus 2 alternates).
@@ -241,14 +242,20 @@ This guarantees `floor(index) == checkpoint_level`, so the heatmap colors always
 
 ### 6.3 Hours of Service (HOS) model
 
-Without rest stops, a 2,000-mile ETA would be off by more than 20 hours, and we would read the wrong forecast. This simplified model follows FMCSA property-carrier rules:
+Without rest stops, a 2,000-mile ETA would be off by more than 20 hours, and we would read the wrong forecast. The rules come from **where the trip starts** (`trips/regions.py`; the response's `driving_rules` says which were used):
 
-- At most **11 h driving** per shift, then a **10 h off-duty** rest.
-- A **30-minute break** after 8 h of cumulative driving.
+| Region (by origin) | Driving per shift | Break | Rest | Legal gross weight |
+|---|---|---|---|---|
+| **US** (FMCSA property carriers; also Canada, Mexico and the rest of North America) | 11 h | 30 min after 8 h | 10 h | 80,000 lb |
+| **EU** (Regulation (EC) 561/2006, and the matching AETR rules across the rest of Europe) | 9 h | 45 min after 4.5 h | 11 h | 40 t (88,185 lb) |
+| **Elsewhere** | US rules, with a `RULES_ASSUMED` warning | | | 80,000 lb |
+
+The regions are coarse latitude/longitude boxes: they only have to tell continents apart. The brief's risk rules (§5) are the same everywhere.
+
 - The driver starts the trip fresh.
-- Not modeled: the 14 h window (it can't bind when the only on-duty time is driving and breaks) and the 70 h/8-day cycle (it can't bind because trips are capped at 3,500 mi, about 58 h of driving).
+- Not modeled: the 14 h window (it can't bind when the only on-duty time is driving and breaks), the 70 h/8-day cycle (it can't bind because trips are capped at 3,500 mi, about 58 h of driving), and the EU's 10 h days twice a week and reduced rests (we use the standard day, which is never longer than the law allows).
 
-Converting driving seconds `d` to elapsed seconds since departure:
+Converting driving seconds `d` to elapsed seconds since departure (US values shown; the EU uses 9 h, 4.5 h, 0.75 h and 11 h):
 
 ```
 SHIFT = 11h, BREAK_AT = 8h, BREAK = 0.5h, REST = 10h
@@ -350,7 +357,10 @@ Our own CPU time per plan is about 1 s; the rest is waiting on providers.
 - Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter.
 - **429 fails fast.** The free tiers limit per minute, so retrying a few seconds later only burns more quota. A 429 is retried only when `Retry-After` is ≤ 2 s; otherwise the API answers at once with `503 UPSTREAM_RATE_LIMITED` and a `Retry-After` header (D-20).
 - **Routing:** the public Valhalla server rejects trips whose straight-line span exceeds 1,500 km (932 mi, error 154). Trips over 930 mi go straight to OSRM with a `NO_TRUCK_PROFILE` warning; if Valhalla fails or still refuses, routing falls back to OSRM with `PROVIDER_FALLBACK`. The response says which provider was used (`provider`, `truck_aware`) (D-17).
-- **Geocoding:** Photon (addresses and places) first, Open-Meteo geocoding (cities and towns) as fallback. A Photon failure skips it for 5 minutes (circuit breaker), so a dead primary costs one 2.5 s timeout per window instead of one per keystroke. The fallback never trips the breaker (D-19).
+- **Truck access near the ends:** Valhalla's truck profile refuses points inside truck-restricted city centres (error 442), though roads exist. It is asked again with a 1 km snapping radius, so the route starts at the nearest truck-legal road; if it still finds none, routing uses OSRM with `NO_TRUCK_ROUTE`.
+- **No road between the places:** OSRM snaps each point to the nearest road *in its whole network*, so New York from London "routes" to a road in Portugal. If a point moved more than 5 km to reach a road, there is no route: `NO_ROUTE`, saying the places may be separated by sea or far from any road.
+- **Geocoding:** Photon (addresses and places, worldwide) first, Open-Meteo geocoding (cities and towns) as fallback. A Photon failure skips it for 5 minutes (circuit breaker), so a dead primary costs one 2.5 s timeout per window instead of one per keystroke. The fallback never trips the breaker (D-19).
+- **Reverse geocoding** (naming "My location" and map picks): Photon, then Nominatim (at most one request per second, as its policy asks), then the coordinates themselves ("33.8688° S, 151.2093° E"). Naming never blocks: the place is usable at once by its coordinates, and the name replaces them when it arrives.
 - If weather is unavailable for any checkpoint, the plan **fails with `502 UPSTREAM_UNAVAILABLE`**. We never show a route as safe on partial data (D-8).
 - If the heatmap fails, the routes still display; the map shows a retry button.
 
@@ -360,8 +370,9 @@ Django's cache framework is used: an in-memory cache by default, or Redis when `
 
 | Item | Key | TTL |
 |---|---|---|
-| Geocode | normalized query | 24 h |
-| Geocode with no results | normalized query | 5 min (a miss may only mean the address-capable primary was down) |
+| Geocode | normalized query + the nearby point rounded to 1° | 24 h |
+| Geocode with no results | same | 5 min (a miss may only mean the address-capable primary was down) |
+| Reverse geocode | point rounded to 4 decimals (about 11 m) | 24 h; a coordinates-only answer after a provider failure is not cached |
 | Routes | rounded origin/destination + gross weight | 1 h |
 | Routes from the fallback router | same | 5 min (return to the truck router soon after an outage) |
 | Forecast | 0.05° cell + 6 h-aligned time window | 30 min |
@@ -451,8 +462,9 @@ The endpoint is **stateless**: the client sends the nodes back, so no server-sid
 | Valhalla (valhalla1.openstreetmap.de) | Truck routes and alternates | No | Fair use on a public demo server; straight-line trip span ≤ 1,500 km (932 mi) | Cache, ≤ 2 parallel requests, OSRM for longer trips and on failure, base URL configurable (can be self-hosted without the cap) |
 | OSRM (router.project-osrm.org) | Long trips and routing fallback | No | Demo server, ~1 request/second | Used for trips over 930 mi and on fallback; car network, so the response is marked `truck_aware: false` |
 | Open-Meteo | Hourly forecast | No | Free for non-commercial use; each location counts as a call: 600/min, 5k/h, 10k/day | Cell rounding, batching, 30 min cache, per-plan budget (§7.3). A commercial key is supported via an optional env var. |
-| Photon | Geocoding and autocomplete | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results filtered to the contiguous US, 2.5 s timeout + circuit breaker |
-| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing state ("Springfield, IL") ranks that state first; matches on alternate names are dropped when real name matches exist |
+| Photon | Geocoding, autocomplete and reverse geocoding | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results biased towards the user's location or map view, 2.5 s timeout + circuit breaker |
+| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing qualifier ("Springfield, IL", "Paris, France") ranks matching places first; with a nearby point, nearer places rank first; matches on alternate names are dropped when real name matches exist |
+| Nominatim | Reverse geocoding fallback | No | At most 1 request/second, a valid User-Agent, no bulk use | Only after Photon fails; requests spaced 1 s apart in the process; 24 h cache |
 
 All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider`, `Geocoder`). Swapping one in, for example HERE Truck Routing, is a single new file plus a setting.
 
@@ -468,10 +480,18 @@ All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider
 
 ### 10.1 `GET /api/v1/geocode?q=<text>&limit=5`
 
-`q` is 2–200 characters; `limit` is 1–10 (default 5). Results are in the contiguous US only.
+`q` is 2–200 characters; `limit` is 1–10 (default 5). Optional `lat` and `lon` (together) rank places near that point first: the frontend sends the user's location, or the map's centre once zoomed in. Results are worldwide; US places are labelled "City, ST", others "Name, Region, Country".
 
 ```json
 { "results": [ { "label": "Dallas, TX", "lat": 32.7763, "lon": -96.7969 } ] }
+```
+
+### 10.1a `GET /api/v1/reverse-geocode?lat=<lat>&lon=<lon>`
+
+Names a point (for "My location" and places picked on the map). It always answers 200: when no provider can name the point, the label is its coordinates.
+
+```json
+{ "label": "Connaught Place, New Delhi, India", "lat": 28.6315, "lon": 77.2167 }
 ```
 
 ### 10.2 `POST /api/v1/plan`
@@ -499,6 +519,7 @@ Response (abbreviated):
   "load_lb": 38000, "interval_mi": 25, "apply_hos": true,
   "provider": "valhalla",
   "truck_aware": true,
+  "driving_rules": "US",
   "routes": [
     {
       "id": "A",
@@ -556,8 +577,10 @@ Warnings never block the plan:
 
 | Code | When |
 |---|---|
-| `OVERWEIGHT` | Load + tare exceeds 80,000 lb (an overweight permit is required) |
+| `OVERWEIGHT` | Load + tare exceeds the region's legal gross weight: 80,000 lb in the US, 40 t in Europe (an overweight permit is required) |
+| `RULES_ASSUMED` | The trip starts outside the US and Europe, so rest breaks follow US rules (§6.3) |
 | `NO_TRUCK_PROFILE` | Trip longer than the truck router supports; OSRM car network used |
+| `NO_TRUCK_ROUTE` | No truck-legal road reaches an end point; OSRM car network used |
 | `PROVIDER_FALLBACK` | Truck router failed; OSRM car network used |
 | `FEWER_ROUTES` | Fewer than 3 distinct routes exist |
 | `HEATMAP_UNAVAILABLE` | See above |
@@ -587,9 +610,8 @@ Every error uses the same shape (`Error` in the OpenAPI schema, so the client is
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Bad or missing fields (one error per field) |
 | 422 | `LOCATION_NOT_FOUND` | Geocoding returned nothing |
-| 422 | `OUT_OF_SERVICE_AREA` | Location is outside the contiguous US |
 | 422 | `SAME_LOCATION` | Origin and destination are within 1 mi of each other |
-| 422 | `NO_ROUTE` | No drivable route exists |
+| 422 | `NO_ROUTE` | No drivable route exists (for example across a sea), or a point is more than 5 km from any road |
 | 422 | `TRIP_TOO_LONG` | Route is longer than 3,500 mi |
 | 422 | `INTERVAL_TOO_FINE` | The trip needs more forecast points than the weather budget allows at this spacing (§7.3); the message names a wider spacing |
 | 422 | `OUTSIDE_FORECAST_HORIZON` | Arrival (or departure + 48 h for the heatmap) falls after the end of the forecast |
@@ -642,10 +664,13 @@ Every setting comes from environment variables, documented in `.env.example`:
 ### 12.1 Component tree
 
 ```
-App ── SelectionProvider (selected route, focused checkpoint)
+App ── TripDraftProvider (origin and destination being edited, pick mode, user location, map centre)
+     └─ SelectionProvider (selected route, focused checkpoint)
      └─ PlaybackProvider (slider time and play/pause: a time context and a stable controls context)
 ├─ PlannerPanel (left sidebar)
-│   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete), departure, load, interval, HOS toggle
+│   ├─ UnitSwitch (mi · lb / km · kg, in the panel header)
+│   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete, My location, On map), departure, load,
+│   │              interval, HOS toggle
 │   ├─ RecommendationBanner (verdict + reason) and Notices (API warnings)
 │   ├─ RouteCards ── RouteCard ×3 (radio group: metrics, RiskBar, worst checkpoint)
 │   └─ CheckpointTable (selected route; checkpoints and HOS stops in driving order;
@@ -657,7 +682,9 @@ App ── SelectionProvider (selected route, focused checkpoint)
     │   ├─ PlanLayers (GeoJSON sources and layers: white casing, grey inactive routes,
     │   │              risk segments and checkpoint circles of the selected route,
     │   │              a wide invisible hit line per route, a ring on hovered/focused checkpoints)
-    │   ├─ PlanMarkers (HTML markers: route letter buttons, HOS stop pills, origin/destination pins)
+    │   ├─ PlaceMarkers (draggable origin/destination pins, before and after planning; the
+    │   │               "you are here" dot)
+    │   ├─ PlanMarkers (HTML markers: route letter buttons, HOS stop pills)
     │   ├─ CheckpointPopup (click or table pick) and CheckpointTooltip (hover)
     │   ├─ Legend (risk colours of the selected route, "other routes")
     │   ├─ HeatmapLayers (one heatmap layer per forecast hour, under the routes)
@@ -676,6 +703,11 @@ Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON 
 - **Errors:** the API's `field` puts an error on its input (for example `LOCATION_NOT_FOUND` on the destination); editing that input clears it. Other errors show in a banner. The form checks the same rules as the API before sending (§13).
 - **Selection:** a new plan selects its recommended route; the user's pick is kept only while it exists in the current plan. The panel and the map share it through `SelectionProvider`: picking a card, a route letter or a route line on the map all call the same `select`, so the card, the map and the table always agree (FR-7). A card selected from the map scrolls into view in the panel (only as far as needed, and without animation under `prefers-reduced-motion`).
 - **Focused checkpoint:** clicking a checkpoint on the map, or its mile in the table, focuses it: the map opens its popup (panning only if it is off screen), rings it, and the table highlights and reveals its row (`aria-current`). Focus belongs to one route, so selecting another route clears it.
+- **Trip draft (D-22):** the origin and destination live in `TripDraftProvider`, not in the form, because the map edits them too. Each is `{ text, point? }`: a point means an exact place (picked suggestion, My location, map tap or drag), so the API skips geocoding it. The draft also holds the pick mode ("tap the map to set the destination"; Esc cancels), the user's location (asked for only on a click, or used silently if permission was already granted) and the map centre, rounded to 1° so panning doesn't refetch suggestions.
+  - A tapped or dragged point shows its coordinates at once and its name when reverse geocoding answers, unless the user has moved it again meanwhile.
+  - Dragging a pin of a planned trip plans it again from the new place. A place typed as free text adopts the server's name and point after planning, so its pin can be dragged too.
+  - The camera follows the draft: a new point is brought into view (both points framed once both exist), but it never moves when every point is already on screen.
+- **Display units:** `lib/units.ts` holds the system (`imperial` or `metric`) in a tiny external store, remembered in `localStorage`. The default is imperial where roads are measured in miles (US, Liberia, Myanmar, from the browser's locale) and metric elsewhere. Every number on screen goes through it; the API stays imperial, and server-written messages (reasons, warnings) keep its units. In metric, a risk explanation shows the rule's own value in brackets ("Wind 61 km/h (38.0 mph)"), so the threshold stays checkable against §5. A typed load keeps the unit it was typed in: switching units never changes a number the user entered.
 - **UI state:** a small React context for the selection and focus; `mapStyle` in the workspace.
 - **Slider time:** `PlaybackProvider` holds the hours after departure and drives playback with a requestAnimationFrame loop (48 h in 24 s; a long frame gap, such as a background tab, doesn't jump ahead). Time and controls are separate contexts: only the slider, the heatmap layers and the truck read the time, so playback re-renders those three and never the map or the panel. A new plan resets the time to departure.
 - **Loading and failure states:**
@@ -740,14 +772,18 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 
 | Case | Behavior |
 |---|---|
-| Free text not picked from the suggestions | Geocode on the server; use the top US result; if none, `LOCATION_NOT_FOUND` |
-| Location outside the contiguous US | `OUT_OF_SERVICE_AREA` |
+| Free text not picked from the suggestions | Geocode on the server; use the top result; if none, `LOCATION_NOT_FOUND` |
+| Places with no road between them (across a sea), or a point far from any road | `NO_ROUTE`, saying why |
+| Point inside a truck-restricted city centre | Valhalla retried with a 1 km snap; failing that, OSRM with `NO_TRUCK_ROUTE` |
+| Trip starts outside the US and Europe | US rest rules, with `RULES_ASSUMED` |
+| Location blocked, unavailable, timed out or on an insecure page | The field explains it; typing, picking on the map and suggestions still work |
+| Reverse geocoding fails | The point is kept and labelled by its coordinates |
 | Origin ≈ destination (< 1 mi) | `SAME_LOCATION` |
 | Departure more than 15 min in the past | `VALIDATION_ERROR` |
 | Departure more than 7 days ahead | `VALIDATION_ERROR` (leaves room for the trip plus the 48 h heatmap within the ~16-day forecast) |
 | Arrival after the end of the forecast | `OUTSIDE_FORECAST_HORIZON` |
-| Load < 0 or > 80,000 lb, or not a number | `VALIDATION_ERROR` |
-| Load + tare > 80,000 lb | Allowed, with a warning that an overweight permit is required |
+| Load < 0 or > 80,000 lb (36,287 kg), or not a number | `VALIDATION_ERROR` (the message uses the unit the load was typed in) |
+| Load + tare over the region's legal gross weight | Allowed, with a warning that an overweight permit is required |
 | Interval not in {10, 25, 50} | `VALIDATION_ERROR` |
 | Route longer than 3,500 mi | `TRIP_TOO_LONG` |
 | Fewer than 3 distinct routes possible | Return what exists, with a warning |
@@ -913,6 +949,7 @@ spotter-weather-routing/
 | M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | Done: FR-7 and FR-9 checked live on all five styles; 56 web tests |
 | M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | Done: 0 requests on slider move (checked live); 0.5 ms per slider step; 87 web tests |
 | M6 Hardening | Edge cases (§13), accessibility pass, loading and error states, performance budgets checked | Done: §7.1 measured (JS budget revised); axe clean; 103 web tests |
+| M6b Worldwide | Worldwide places, nearby-first search, My location, pick on map, draggable pins, US/EU driving rules, no-road and truck-access handling, km/kg display (D-11 revised, D-22, D-23) | Done: live trips in the US, Europe and India; ocean crossings refused; 381 API and 120 web tests |
 | M7 Ship | Docker, Render deploy, README, decision records, Loom script | Hosted URL live; repo public |
 | M8 (optional) | AI briefing (§19) | Feature-flagged; tests for the fallback |
 
@@ -946,7 +983,7 @@ spotter-weather-routing/
 | D-8 | Fail the plan if any checkpoint lacks weather | Never declare a route safe on partial data |
 | D-9 | HOS-aware ETAs (11 h / 8 h / 30 min / 10 h) | Without them, ETAs on long trips are off by many hours, so we'd sample the wrong forecast |
 | D-10 | Slider hour 0 = departure time, with a moving truck marker | Ties the heatmap to the driver's own timeline |
-| D-11 | Contiguous US only | The HOS rules, units and the trucking market are all US; keeps validation unambiguous |
+| D-11 | Worldwide (revised; was "contiguous US only") | The brief sets no area. The first version limited trips to the contiguous US because the HOS rules and units were American; in review that read as an arbitrary wall for any user outside it. Every provider is worldwide, so the limit was ours alone. Now rest rules follow the origin's region (§6.3), the brief's thresholds stay as written in their own units, and the display can be metric (D-23). |
 | D-12 | No database, no Celery, no authentication | Nothing needs saving or running in the background; avoids empty, unused infrastructure |
 | D-13 | Stateless heatmap endpoint (client sends grid nodes back) | No shared server state needed across workers; validated and bounded |
 | D-14 | Lower-bound-inclusive intervals; strict `>` only where the brief says so | Resolves the overlapping boundaries in the brief's table |
@@ -957,6 +994,8 @@ spotter-weather-routing/
 | D-19 | Geocoding falls back to Open-Meteo, with a circuit breaker on Photon only | Photon was unreachable during development; the breaker turns a dead primary into one short delay per 5 minutes |
 | D-20 | A 429 without a short `Retry-After` fails at once with `503 UPSTREAM_RATE_LIMITED` | Per-minute quotas don't reset in seconds; retrying only spends more quota and delays the answer |
 | D-21 | Animate the heatmap by cross-fading one layer per hour, not by interpolating `heatmap-weight` | A data-driven weight change makes MapLibre lay the tiles out again in its worker on every slider move (one frame late at best); opacity is a uniform, applied in the same frame. 49 layers of ≤ 200 points are laid out once, and hidden ones cost nothing |
+| D-22 | Trip places live in a shared draft, editable from the form and the map | Ride-hailing apps set places by search, current location, a tap or a drag; all four must agree, so neither the form nor the map can own them |
+| D-23 | Imperial units on the wire; metric is display only | The brief's rules are in mph, in/hr and lb; converting at the edge keeps one source of truth and lets every threshold be checked in its own unit |
 
 ---
 

@@ -248,3 +248,61 @@
   background: linear-gradient(90deg, var(--risk-low), var(--risk-high), var(--risk-no-travel));
   opacity: 0.7;
 }
+
+/* the pins can be dragged (design doc §12.2) */
+.maplibregl-marker:has(> .map-pin) {
+  cursor: grab;
+}
+
+.maplibregl-marker:has(> .map-pin):active {
+  cursor: grabbing;
+}
+
+/* the user's own location */
+.map-you {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #2563eb;
+  box-shadow:
+    0 0 0 6px rgb(37 99 235 / 0.2),
+    0 1px 3px rgb(15 23 42 / 0.4);
+}
+
+/* "Tap the map to set the start" */
+.map-pick {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  background: var(--ink);
+  padding: 6px 6px 6px 14px;
+  font-size: 0.85rem;
+  color: #fff;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 0.3);
+  white-space: nowrap;
+}
+
+.map-pick button {
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.15);
+  padding: 4px 12px;
+  font: inherit;
+  font-weight: 600;
+  color: #fff;
+  cursor: pointer;
+}
+
+.map-pick button:hover,
+.map-pick button:focus-visible {
+  background: rgb(255 255 255 / 0.28);
+  outline: none;
+}

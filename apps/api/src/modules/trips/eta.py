@@ -1,6 +1,10 @@
 """Truck driving time and Hours-of-Service (HOS) elapsed time. Design doc §6.1 and §6.3.
 
-Simplified FMCSA property-carrier model (driver starts fresh):
+Simplified Hours-of-Service model (driver starts fresh). The defaults are the US FMCSA
+property-carrier rules; ``modules.trips.regions`` picks the rules for each trip (EU: 9 h, a
+45 min break after 4.5 h, 11 h rest).
+
+US rules:
 
 * at most 11 h of driving per shift, then 10 h off duty;
 * a 30-minute break once 8 h of cumulative driving have passed in the shift.

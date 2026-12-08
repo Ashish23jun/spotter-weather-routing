@@ -41,7 +41,11 @@ class RoutingResult:
 
 
 def _no_route() -> ApiError:
-    return ApiError("NO_ROUTE", "No drivable route was found between these locations.")
+    return ApiError(
+        "NO_ROUTE",
+        "No road connects these places. They may be separated by sea, or one may be away from "
+        "any road; try a point on a nearby road.",
+    )
 
 
 class RoutingService:
@@ -79,7 +83,17 @@ class RoutingService:
                 origin, dest, gross_weight_lb=gross_weight_lb, alternates=TARGET_ROUTES - 1
             )
         except NoRouteError as exc:
-            raise _no_route() from exc
+            if provider is self.car_router:
+                raise _no_route() from exc
+            # Truck restrictions can leave no legal path near an end point while roads exist.
+            logger.info("no truck route (%s); trying %s", exc, self.car_router.name)
+            provider = self.car_router
+            warnings.append(Notice(
+                "NO_TRUCK_ROUTE",
+                "No truck-legal route reaches one of these points, so routes use the general "
+                "road network. Check access for heavy vehicles near the start and end.",
+            ))  # fmt: skip
+            candidates = self._car_routes(origin, dest, gross_weight_lb)
         except (DistanceLimitError, *UPSTREAM_ERRORS) as exc:
             if provider is self.car_router:
                 raise
@@ -92,12 +106,7 @@ class RoutingService:
                 "The truck router is unavailable, so routes use the general road network "
                 "(truck speeds and rest breaks still apply; weight limits do not).",
             ))  # fmt: skip
-            try:
-                candidates = provider.routes(
-                    origin, dest, gross_weight_lb=gross_weight_lb, alternates=TARGET_ROUTES - 1
-                )
-            except NoRouteError as inner:
-                raise _no_route() from inner
+            candidates = self._car_routes(origin, dest, gross_weight_lb)
 
         routes = select_distinct(candidates, TARGET_ROUTES)
         if len(routes) < TARGET_ROUTES:
@@ -110,6 +119,14 @@ class RoutingService:
                 else f"Only {len(routes)} distinct routes exist for this trip.",
             ))  # fmt: skip
         return RoutingResult(routes, provider.name, provider.truck_aware, warnings)
+
+    def _car_routes(self, origin: LatLon, dest: LatLon, gross_weight_lb: float) -> list[RawRoute]:
+        try:
+            return self.car_router.routes(
+                origin, dest, gross_weight_lb=gross_weight_lb, alternates=TARGET_ROUTES - 1
+            )
+        except NoRouteError as exc:
+            raise _no_route() from exc
 
     def _add_via_routes(
         self,

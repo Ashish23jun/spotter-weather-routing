@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { ApiError, apiRequest } from '../../lib/api'
+import type { Point } from '../trip/context'
 
 export const GEOCODE_MIN_CHARS = 3
 const GEOCODE_DEBOUNCE_MS = 300
@@ -24,14 +25,21 @@ export function usePlan(request: PlanRequest | null) {
   })
 }
 
-/** Place suggestions for an input, debounced and cached per query. */
-export function useGeocode(text: string) {
+/**
+ * Place suggestions for an input, debounced and cached per query. `near` (whole degrees, see
+ * the draft) ranks nearby places first without hiding well-known ones elsewhere.
+ */
+export function useGeocode(text: string, near: Point | null = null) {
   const query = useDebouncedValue(text.trim(), GEOCODE_DEBOUNCE_MS)
   const enabled = query.length >= GEOCODE_MIN_CHARS
   const result = useQuery<Place[], ApiError>({
-    queryKey: ['geocode', query.toLowerCase()],
+    queryKey: ['geocode', query.toLowerCase(), near?.lat ?? null, near?.lon ?? null],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ q: query, limit: '5' })
+      if (near) {
+        params.set('lat', String(near.lat))
+        params.set('lon', String(near.lon))
+      }
       const body = await apiRequest<GeocodeResponse>(`/api/v1/geocode/?${params}`, { signal })
       return body.results
     },

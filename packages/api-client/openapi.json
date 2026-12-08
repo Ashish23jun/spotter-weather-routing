@@ -8,8 +8,19 @@
     "/api/v1/geocode/": {
       "get": {
         "operationId": "geocode",
-        "summary": "Places in the contiguous US matching the query.",
+        "summary": "Places anywhere matching the query, nearby ones first when lat/lon are given.",
         "parameters": [
+          {
+            "in": "query",
+            "name": "lat",
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "maximum": 90,
+              "minimum": -90
+            },
+            "description": "Rank places near here first."
+          },
           {
             "in": "query",
             "name": "limit",
@@ -18,6 +29,16 @@
               "maximum": 10,
               "minimum": 1,
               "default": 5
+            }
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "maximum": 180,
+              "minimum": -180
             }
           },
           {
@@ -296,6 +317,70 @@
           }
         }
       }
+    },
+    "/api/v1/reverse-geocode/": {
+      "get": {
+        "operationId": "reverseGeocode",
+        "summary": "A name for a point. Falls back to its coordinates; never fails upstream.",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "lat",
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "maximum": 90,
+              "minimum": -90
+            },
+            "required": true
+          },
+          {
+            "in": "query",
+            "name": "lon",
+            "schema": {
+              "type": "number",
+              "format": "double",
+              "maximum": 180,
+              "minimum": -180
+            },
+            "required": true
+          }
+        ],
+        "tags": ["reverse-geocode"],
+        "security": [{}],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Place"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      }
     }
   },
   "components": {
@@ -380,6 +465,11 @@
         ],
         "type": "string",
         "description": "* `no_travel_mi` - no_travel_mi\n* `severe_mi` - severe_mi\n* `high_mi` - high_mi\n* `avg_risk` - avg_risk\n* `total_seconds` - total_seconds\n* `distance_mi` - distance_mi\n* `only_route` - only_route\n* `identical` - identical"
+      },
+      "DrivingRulesEnum": {
+        "enum": ["US", "EU"],
+        "type": "string",
+        "description": "* `US` - US\n* `EU` - EU"
       },
       "Error": {
         "type": "object",
@@ -688,6 +778,14 @@
           "apply_hos": {
             "type": "boolean"
           },
+          "driving_rules": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrivingRulesEnum"
+              }
+            ],
+            "description": "Whose rest-break and weight rules apply, from where the trip starts.\n\n* `US` - US\n* `EU` - EU"
+          },
           "provider": {
             "type": "string"
           },
@@ -722,6 +820,7 @@
           "apply_hos",
           "departure",
           "destination",
+          "driving_rules",
           "heatmap_grid",
           "interval_mi",
           "load_lb",

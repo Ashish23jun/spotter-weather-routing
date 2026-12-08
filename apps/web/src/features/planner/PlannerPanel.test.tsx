@@ -1,21 +1,33 @@
 import type { PlanRequest } from '@spotter/api-client'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 
+import { setUnitSystem } from '../../lib/units'
 import { axeViolations } from '../../test/axe'
 import { jsonResponse, planFixture } from '../../test/fixtures'
 import { renderWithQuery } from '../../test/render'
 import { SelectionProvider } from '../selection/SelectionProvider'
+import { useTripDraft } from '../trip/context'
+import { TripDraftProvider } from '../trip/TripDraftProvider'
 import { PlannerPanel } from './PlannerPanel'
 
 function Harness() {
   const [request, setRequest] = useState<PlanRequest | null>(null)
   return (
-    <SelectionProvider>
-      <PlannerPanel request={request} onRequest={setRequest} />
-    </SelectionProvider>
+    <TripDraftProvider>
+      <SelectionProvider>
+        <PlannerPanel request={request} onRequest={setRequest} />
+        <PickingProbe />
+      </SelectionProvider>
+    </TripDraftProvider>
   )
+}
+
+/** Stands in for the map: shows which field a tap would set. */
+function PickingProbe() {
+  const { picking } = useTripDraft()
+  return <p data-testid="picking">{picking ?? 'none'}</p>
 }
 
 type Handler = (url: string, init?: RequestInit) => Response
@@ -28,19 +40,42 @@ beforeEach(() => {
     vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input)
       if (url.startsWith('/api/v1/geocode/')) return jsonResponse({ results: [] })
+      if (url.startsWith('/api/v1/reverse-geocode/'))
+        return jsonResponse({
+          label: 'Connaught Place, New Delhi, India',
+          lat: 28.6315,
+          lon: 77.2167,
+        })
       return planHandler(url, init)
     }),
   )
 })
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
-async function fillAndSubmit() {
+function stubLocation(result: GeolocationPosition | GeolocationPositionError) {
+  const getCurrentPosition = vi.fn<Geolocation['getCurrentPosition']>((ok, fail) => {
+    if ('coords' in result) ok(result)
+    else fail?.(result)
+  })
+  Object.defineProperty(navigator, 'geolocation', {
+    value: { getCurrentPosition },
+    configurable: true,
+  })
+  return getCurrentPosition
+}
+
+async function fillAndSubmitLoad(load: string) {
   await userEvent.type(screen.getByRole('combobox', { name: 'Origin' }), 'Dallas, TX')
   await userEvent.type(screen.getByRole('combobox', { name: 'Destination' }), 'Houston, TX')
-  await userEvent.type(screen.getByLabelText(/Load/), '42000')
+  await userEvent.type(screen.getByLabelText(/Load/), load)
   await userEvent.click(screen.getByRole('button', { name: 'Plan routes' }))
 }
+
+const fillAndSubmit = () => fillAndSubmitLoad('42000')
 
 describe('PlannerPanel', () => {
   it('shows field errors before sending anything', async () => {
@@ -167,5 +202,80 @@ describe('PlannerPanel', () => {
     await fillAndSubmit()
     expect(await screen.findByRole('heading', { name: 'No drivable route' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+  })
+
+  it('fills the origin from the user’s location and names it', async () => {
+    const located = stubLocation({
+      coords: { latitude: 28.6315, longitude: 77.2167, accuracy: 40 },
+    } as GeolocationPosition)
+    renderWithQuery(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Use my location as the origin' }))
+    expect(located).toHaveBeenCalledOnce()
+    const origin = screen.getByRole('combobox', { name: 'Origin' })
+    await waitFor(() => expect(origin).toHaveValue('Connaught Place, New Delhi, India'))
+    expect(screen.getAllByText('Exact location set')).toHaveLength(1)
+
+    let sent: { origin?: unknown } = {}
+    planHandler = (_url, init) => {
+      sent = JSON.parse(String(init?.body))
+      return jsonResponse(planFixture())
+    }
+    await userEvent.type(screen.getByRole('combobox', { name: 'Destination' }), 'Agra')
+    await userEvent.type(screen.getByLabelText(/Load/), '20000')
+    await userEvent.click(screen.getByRole('button', { name: 'Plan routes' }))
+    await waitFor(() =>
+      expect(sent.origin).toEqual({
+        text: 'Connaught Place, New Delhi, India',
+        lat: 28.6315,
+        lon: 77.2167,
+      }),
+    )
+  })
+
+  it('explains a blocked location and lets the user carry on', async () => {
+    stubLocation({ code: 1, message: 'denied' } as GeolocationPositionError)
+    renderWithQuery(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Use my location as the origin' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Location access is blocked/)
+    // Typing a place instead clears the message.
+    await userEvent.type(screen.getByRole('combobox', { name: 'Origin' }), 'Delhi')
+    expect(screen.queryByText(/Location access is blocked/)).not.toBeInTheDocument()
+  })
+
+  it('arms the map to pick a place, and toggles off', async () => {
+    renderWithQuery(<Harness />)
+    const pick = screen.getByRole('button', { name: 'Pick the destination on the map' })
+    await userEvent.click(pick)
+    expect(pick).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('picking')).toHaveTextContent('destination')
+    await userEvent.click(pick)
+    expect(screen.getByTestId('picking')).toHaveTextContent('none')
+  })
+
+  it('takes the load in kilograms in metric, sends pounds and shows kilometres', async () => {
+    setUnitSystem('metric')
+    let sent: { load_lb?: number; interval_mi?: number } = {}
+    planHandler = (_url, init) => {
+      sent = JSON.parse(String(init?.body))
+      return jsonResponse(planFixture())
+    }
+    renderWithQuery(<Harness />)
+    expect(screen.getByLabelText('Load (kg)')).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: '40\u00a0km' })).toBeChecked()
+    await fillAndSubmitLoad('20000')
+    await screen.findByRole('heading', { name: 'Take Route A: clear conditions' })
+    expect(sent.load_lb).toBeCloseTo(44_092.45, 2)
+    expect(sent.interval_mi).toBe(25)
+    expect(screen.getByRole('columnheader', { name: 'Km' })).toBeInTheDocument()
+  })
+
+  it('keeps a typed load in the unit it was typed in when the units change', async () => {
+    renderWithQuery(<Harness />)
+    await userEvent.type(screen.getByLabelText('Load (lb)'), '42000')
+    act(() => setUnitSystem('metric'))
+    expect(screen.getByLabelText('Load (lb)')).toHaveValue(42_000)
+    expect(screen.getByText(/About 19,051\skg/)).toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Load (lb)'))
+    expect(screen.getByLabelText('Load (kg)')).toHaveValue(null)
   })
 })

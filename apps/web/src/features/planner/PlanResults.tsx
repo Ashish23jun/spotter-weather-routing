@@ -2,6 +2,7 @@ import type { PlanResponse } from '@spotter/api-client'
 
 import type { ApiError } from '../../lib/api'
 import { formatDayTime, timeZoneLabel } from '../../lib/format'
+import { useUnits } from '../../lib/units'
 import { CheckpointTable } from './CheckpointTable'
 import { Notices, RecommendationBanner } from './RecommendationBanner'
 import { RouteCards } from './RouteCards'
@@ -13,15 +14,23 @@ interface PlanResultsProps {
   onWatchWeather?: () => void
 }
 
+const RULES: Record<PlanResponse['driving_rules'], string> = {
+  US: 'US rest rules',
+  EU: 'EU rest rules',
+}
+
 export function PlanResults({ plan, selectedId, onSelect, onWatchWeather }: PlanResultsProps) {
+  const units = useUnits()
   const selected = plan.routes.find((r) => r.id === selectedId) ?? plan.routes[0]
   return (
     <div className="results">
       <p className="trip-summary">
         <strong>{plan.origin.label}</strong> → <strong>{plan.destination.label}</strong>
         <br />
-        Leaving {formatDayTime(plan.departure)} with {plan.load_lb.toLocaleString('en-US')} lb ·
-        weather every {plan.interval_mi} mi · times in {timeZoneLabel(new Date(plan.departure))}
+        Leaving {formatDayTime(plan.departure)} with {units.weight(plan.load_lb)} · weather every{' '}
+        {units.distance(plan.interval_mi)} ·{' '}
+        {plan.apply_hos ? RULES[plan.driving_rules] : 'no rest breaks'} · times in{' '}
+        {timeZoneLabel(new Date(plan.departure))}
       </p>
       <RecommendationBanner recommendation={plan.recommendation} onWatchWeather={onWatchWeather} />
       <Notices notices={plan.warnings} />

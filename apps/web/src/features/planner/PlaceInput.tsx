@@ -1,13 +1,10 @@
 import type { Place } from '@spotter/api-client'
-import { type KeyboardEvent, useId, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useId, useState } from 'react'
 
+import type { PlaceValue, Point } from '../trip/context'
 import { GEOCODE_MIN_CHARS, useGeocode } from './queries'
 
-/** Free text, plus coordinates once the user picks a suggestion. */
-export interface PlaceValue {
-  text: string
-  point?: { lat: number; lon: number }
-}
+export type { PlaceValue }
 
 interface PlaceInputProps {
   label: string
@@ -15,13 +12,31 @@ interface PlaceInputProps {
   onChange: (value: PlaceValue) => void
   error?: string
   placeholder?: string
+  /** Rank suggestions near here first. */
+  near?: Point | null
+  /** Buttons beside the label ("My location", "On map"). */
+  actions?: ReactNode
+  /** A problem with an action, such as location access being blocked. */
+  notice?: string
+  /** The place is being found (location or name); the input says so. */
+  busy?: boolean
 }
 
 /**
  * Autocomplete following the WAI-ARIA combobox pattern: arrow keys move through suggestions,
  * Enter picks, Escape closes. Typing without picking is allowed; the server geocodes free text.
  */
-export function PlaceInput({ label, value, onChange, error, placeholder }: PlaceInputProps) {
+export function PlaceInput({
+  label,
+  value,
+  onChange,
+  error,
+  placeholder,
+  near = null,
+  actions,
+  notice,
+  busy = false,
+}: PlaceInputProps) {
   const id = useId()
   const listId = `${id}-list`
   const hintId = `${id}-hint`
@@ -29,7 +44,7 @@ export function PlaceInput({ label, value, onChange, error, placeholder }: Place
   const [active, setActive] = useState(-1)
 
   const picked = value.point !== undefined
-  const geocode = useGeocode(picked ? '' : value.text)
+  const geocode = useGeocode(picked ? '' : value.text, near)
   const suggestions: Place[] = geocode.enabled ? (geocode.data ?? []) : []
   const showList = open && !picked && suggestions.length > 0
 
@@ -63,12 +78,16 @@ export function PlaceInput({ label, value, onChange, error, placeholder }: Place
     if (geocode.isError) status = geocode.error.message
     else if (geocode.isFetching && suggestions.length === 0) status = 'Searching…'
     else if (geocode.settled && geocode.isSuccess && suggestions.length === 0)
-      status = 'No matches in the contiguous US. You can still plan with this text.'
+      status = 'No matches. Add the city, region or country, or pick the place on the map.'
   }
+  const message = error ?? notice
 
   return (
     <div className={`field place-input${error ? ' has-error' : ''}`}>
-      <label htmlFor={id}>{label}</label>
+      <div className="place-input__head">
+        <label htmlFor={id}>{label}</label>
+        {actions && <div className="place-input__actions">{actions}</div>}
+      </div>
       <div className="place-input__control">
         <input
           id={id}
@@ -76,7 +95,8 @@ export function PlaceInput({ label, value, onChange, error, placeholder }: Place
           role="combobox"
           autoComplete="off"
           spellCheck={false}
-          placeholder={placeholder}
+          placeholder={busy ? 'Finding the place…' : placeholder}
+          aria-busy={busy || undefined}
           aria-autocomplete="list"
           aria-expanded={showList}
           aria-controls={listId}
@@ -94,8 +114,8 @@ export function PlaceInput({ label, value, onChange, error, placeholder }: Place
           onKeyDown={onKeyDown}
         />
         {picked && (
-          <span className="place-input__picked" title="Location picked from suggestions">
-            <span className="visually-hidden">Picked</span>
+          <span className="place-input__picked" title="Exact location set">
+            <span className="visually-hidden">Exact location set</span>
           </span>
         )}
       </div>
@@ -124,10 +144,10 @@ export function PlaceInput({ label, value, onChange, error, placeholder }: Place
       </div>
       <p
         id={hintId}
-        className={error ? 'field__error' : 'field__hint'}
-        role={error ? 'alert' : undefined}
+        className={message ? 'field__error' : 'field__hint'}
+        role={message ? 'alert' : undefined}
       >
-        {error ?? (status || ' ')}
+        {message ?? (status || '\u00a0')}
       </p>
     </div>
   )

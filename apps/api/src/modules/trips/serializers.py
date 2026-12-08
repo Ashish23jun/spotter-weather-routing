@@ -18,6 +18,7 @@ from modules.risk.rules import Condition, Rule
 from modules.trips.checkpoints import ALLOWED_INTERVALS_MI
 from modules.trips.eta import StopType
 from modules.trips.heatmap import ALLOWED_STEPS_DEG
+from modules.trips.regions import RulesRegion
 
 MAX_LOAD_LB = 80_000
 DEPARTURE_GRACE = timedelta(minutes=15)
@@ -192,6 +193,10 @@ class PlanResponseSerializer(serializers.Serializer[dict[str, Any]]):
     load_lb = serializers.FloatField()
     interval_mi = serializers.IntegerField()
     apply_hos = serializers.BooleanField()
+    driving_rules = serializers.ChoiceField(
+        choices=[r.value for r in RulesRegion],
+        help_text="Whose rest-break and weight rules apply, from where the trip starts.",
+    )
     provider = serializers.CharField()
     truck_aware = serializers.BooleanField()
     routes = RouteSerializer(many=True)

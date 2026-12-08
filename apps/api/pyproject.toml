@@ -41,6 +41,8 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "DJ", "RUF", "PT", "N"]
+# En dashes and × are deliberate in ranges and formulas (e.g. "0–4", "2 × 21.5").
+allowed-confusables = ["–", "×"]
 
 [tool.mypy]
 python_version = "3.12"

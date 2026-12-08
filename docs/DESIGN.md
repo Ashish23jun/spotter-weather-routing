@@ -308,9 +308,9 @@ Routes are sorted by this key, smallest first:
 ### 6.7 Heatmap grid
 
 - **Corridor** = all points within `R = max(30 mi, 1.5 × step)` of any route.
-- **Lattice:** a global grid with step `s` from `{0.1, 0.2, 0.25, 0.5, 0.75, 1.0}°`. We choose the smallest step that gives **≤ 500 nodes**. Because nodes sit on a global lattice, a repeated search hits the cache.
+- **Lattice:** a global grid with step `s` from `{0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0}°`. We choose the smallest step that gives **≤ 500 nodes**. Nodes are never truncated to fit (that would blank part of the corridor); if even 2° is too fine, the request fails. Because nodes sit on a global lattice, a repeated search hits the cache.
 - **Hours:** departure rounded down to the hour, then `+0…+48 h` (49 values per node). Each value is the continuous index from §5.5, computed with the request's load.
-- **Building the grid:** walk each route in steps of `s/2` miles and mark the lattice nodes within `R` (a spatial hash; no geometry library needed).
+- **Building the grid:** sample each route every `d = min(R, s miles) / 2` and mark the lattice nodes within `R + d/2` of a sample. Every route point is within `d/2` of a sample, so no node within `R` of the route can be missed (no geometry library needed).
 
 ---
 

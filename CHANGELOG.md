@@ -9,6 +9,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Bumped djangorestframework 3.16.1 → 3.18.3 (PYSEC-2026-3827/3828, CVE-2026-114136/7/8).
 
+### Fixed
+
+- The timeline stopped at +48 h even when the trip was longer, leaving the truck mid-route as
+  the slider ended. It now runs to the selected truck's arrival (at least 48 h), with ticks
+  spaced to fit; the heatmap, which covers 48 h, hides past them and the readout says so.
+
 ### Added
 
 - Phone layout as two screens: the trip form full screen with "Plan routes" pinned at the

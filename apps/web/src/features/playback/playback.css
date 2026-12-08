@@ -74,12 +74,18 @@
 
 /* Hour ticks: the one place text is 11px, like calendar labels. */
 .timeline__ticks {
-  display: flex;
-  justify-content: space-between;
+  position: relative;
+  height: var(--leading-tick);
   font-size: var(--text-tick);
   line-height: var(--leading-tick);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+.timeline__ticks span {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
 }
 
 .timeline__readout {
@@ -94,6 +100,7 @@
 }
 
 .timeline__readout strong {
+  flex: none; /* the time never wraps; the detail beside it shortens instead */
   font-size: var(--text-sm);
   font-weight: 600;
   line-height: var(--leading-sm);
@@ -210,7 +217,12 @@
     gap: 0;
   }
 
+  /* Two lines at most, so the bar keeps its height (and the map controls their place). */
   .timeline__readout span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     white-space: normal;
   }
 

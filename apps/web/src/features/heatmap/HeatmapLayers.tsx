@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Layer, Source } from 'react-map-gl/maplibre'
 
 import { prefersReducedMotion } from '../../lib/motion'
-import { usePlayback } from '../playback/context'
+import { HEATMAP_SPAN_HOURS, usePlayback } from '../playback/context'
 import {
   HEATMAP_ALPHA,
   HEATMAP_COLOR,
@@ -46,8 +46,9 @@ export function HeatmapLayers({ field, visible }: HeatmapLayersProps) {
       },
     [field],
   )
+  // Past its 48 hours the heatmap hides rather than holding its last hour as if current.
   const opacities =
-    field && visible
+    field && visible && hours <= HEATMAP_SPAN_HOURS
       ? hourOpacities(hours + field.offsetHours, field.hours, HEATMAP_ALPHA * fade)
       : null
 

@@ -1,23 +1,34 @@
 import type { Route } from '@spotter/api-client'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useEffect } from 'react'
 
 import { axeViolations } from '../../test/axe'
 import { planFixture } from '../../test/fixtures'
+import { timelineEnd, timelineTicks, usePlaybackControls } from './context'
 import { PlaybackProvider } from './PlaybackProvider'
 import { type HeatmapStatus, TimelineBar } from './TimelineBar'
 
-function renderBar(status: HeatmapStatus = 'off', error?: string) {
+/** Sets the timeline's end from the route, as the app does. */
+function EndAt({ route }: { route: Route }) {
+  const { setEnd } = usePlaybackControls()
+  const end = timelineEnd(route)
+  useEffect(() => setEnd(end), [end, setEnd])
+  return null
+}
+
+const HOUR = 3600
+
+function renderBar(status: HeatmapStatus = 'off', error?: string, totalHours?: number) {
   const plan = planFixture()
+  const first = plan.routes[0] as Route
+  const route = totalHours === undefined ? first : { ...first, total_seconds: totalHours * HOUR }
   const onToggle = vi.fn<() => void>()
   const onRetry = vi.fn<() => void>()
   const view = render(
     <PlaybackProvider>
-      <TimelineBar
-        plan={plan}
-        route={plan.routes[0] as Route}
-        heatmap={{ status, error, onToggle, onRetry }}
-      />
+      <EndAt route={route} />
+      <TimelineBar plan={plan} route={route} heatmap={{ status, error, onToggle, onRetry }} />
     </PlaybackProvider>,
   )
   return { onToggle, onRetry, container: view.container }
@@ -60,22 +71,52 @@ describe('TimelineBar', () => {
 
   it('plays and pauses', async () => {
     renderBar()
-    await userEvent.click(screen.getByRole('button', { name: 'Play the next 48 hours' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Play the trip' }))
     await userEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    expect(screen.getByRole('button', { name: 'Play the next 48 hours' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Play the trip' })).toBeInTheDocument()
   })
 
   it('plays to the end of the 48 hours in about 24 seconds, then stops', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
     try {
       renderBar()
-      fireEvent.click(screen.getByRole('button', { name: 'Play the next 48 hours' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Play the trip' }))
       act(() => vi.advanceTimersByTime(12_000))
       const slider = screen.getByRole('slider', { name: 'Time after departure' })
       expect(Number((slider as HTMLInputElement).value)).toBeCloseTo(24, 0)
       act(() => vi.advanceTimersByTime(13_000))
       expect(slider).toHaveValue('48')
-      expect(screen.getByRole('button', { name: 'Play the next 48 hours' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Play the trip' })).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('runs a trip longer than 48 hours to its arrival, past the heatmap', () => {
+    renderBar('ready', undefined, 73.5)
+    const slider = screen.getByRole('slider', { name: 'Time after departure' })
+    expect(slider).toHaveAttribute('max', '74')
+    expect(screen.getByText('+72h')).toBeInTheDocument()
+
+    fireEvent.change(slider, { target: { value: '48' } })
+    expect(screen.queryByText(/Heatmap ends/)).toBeNull()
+    expect(screen.queryByText(/has arrived/)).toBeNull()
+
+    fireEvent.change(slider, { target: { value: '60' } })
+    expect(screen.getByText(/Heatmap ends at \+48h/)).toBeInTheDocument()
+
+    fireEvent.change(slider, { target: { value: '74' } })
+    expect(screen.getByText(/Truck A has arrived/)).toBeInTheDocument()
+  })
+
+  it('plays a long trip through to its end', () => {
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
+    try {
+      renderBar('off', undefined, 73.5)
+      fireEvent.click(screen.getByRole('button', { name: 'Play the trip' }))
+      act(() => vi.advanceTimersByTime(40_000))
+      expect(screen.getByRole('slider', { name: 'Time after departure' })).toHaveValue('74')
+      expect(screen.getByText(/Truck A has arrived/)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
@@ -109,4 +150,24 @@ describe('TimelineBar', () => {
       expect(await axeViolations(container)).toEqual([])
     },
   )
+})
+
+describe('timeline length', () => {
+  const route = (hours: number) => ({
+    ...(planFixture().routes[0] as Route),
+    total_seconds: hours * HOUR,
+  })
+
+  it("lasts at least the heatmap's 48 hours, else until the truck arrives", () => {
+    expect(timelineEnd(undefined)).toBe(48)
+    expect(timelineEnd(route(3.8))).toBe(48)
+    expect(timelineEnd(route(48))).toBe(48)
+    expect(timelineEnd(route(73.5))).toBe(74)
+  })
+
+  it('labels every 12 hours on 48, sparser on longer trips', () => {
+    expect(timelineTicks(48)).toEqual([0, 12, 24, 36, 48])
+    expect(timelineTicks(74)).toEqual([0, 24, 48, 72])
+    expect(timelineTicks(150)).toEqual([0, 48, 96, 144])
+  })
 })

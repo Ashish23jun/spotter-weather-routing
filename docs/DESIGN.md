@@ -142,9 +142,9 @@ Each requirement lists acceptance criteria (**AC**) that we test against.
 - Route cards show distance, drive time, total time, ETA, miles per risk level (a stacked bar), average risk and the worst checkpoint.
 - **AC:** selecting a card highlights the route on the map, and clicking a route on the map selects its card.
 
-### FR-8 Corridor heatmap with a 0–48 h slider
+### FR-8 Corridor heatmap with a trip-length slider
 - A heatmap of the risk index covers a band around all routes.
-- The slider runs from **0 to 48 hours after departure** in 15-minute steps, with a play/pause button.
+- The slider runs from departure to the selected truck's arrival, rounded up to the hour and **at least 48 hours**, in 15-minute steps, with a play/pause button. The heatmap covers the first 48 hours; past them it hides and the readout says "Heatmap ends at +48h", rather than holding its last hour as if it were current.
 - A truck marker shows where the selected route's truck is at the slider time.
 - **AC:** moving the slider makes **no** network requests and redraws within one frame.
 
@@ -689,7 +689,7 @@ App ── TripDraftProvider (origin and destination being edited, pick mode, us
     │   ├─ Legend (risk colours of the selected route, "other routes")
     │   ├─ HeatmapLayers (one heatmap layer per forecast hour, under the routes)
     │   └─ TruckMarker (the selected route's truck at the slider time)
-    ├─ TimelineBar (play/pause, 0–48 h slider in 15 min steps, time and truck readout,
+    ├─ TimelineBar (play/pause, slider from departure to arrival (≥ 48 h) in 15 min steps, time and truck readout,
     │               heatmap switch with loading, error and retry states)
     ├─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
     └─ phones only: PhoneBar (trip + Edit) and BottomSheet (PlanOutput: verdict, cards, table)
@@ -716,7 +716,7 @@ Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON 
   - **Back button:** opening the map pushes a history entry, so the phone's back button (or Edit) returns to the form, with everything typed still there, instead of leaving the app.
   - **Map insets:** plans are framed, and picked checkpoints centred, in the band between the top bar and the sheet (`MapView`'s `insets`, scaled down on short screens).
 - **UI state:** a small React context for the selection and focus; `mapStyle` in the workspace.
-- **Slider time:** `PlaybackProvider` holds the hours after departure and drives playback with a requestAnimationFrame loop (48 h in 24 s; a long frame gap, such as a background tab, doesn't jump ahead). Time and controls are separate contexts: only the slider, the heatmap layers and the truck read the time, so playback re-renders those three and never the map or the panel. A new plan resets the time to departure.
+- **Slider time:** `PlaybackProvider` holds the hours after departure and drives playback with a requestAnimationFrame loop (48 h in 24 s; a long frame gap, such as a background tab, doesn't jump ahead). Time and controls are separate contexts: only the slider, the heatmap layers and the truck read the time, so playback re-renders those three and never the map or the panel. A new plan resets the time to departure. The slider's end follows the selected route (`timelineEnd`: its total time rounded up to the hour, at least 48 h); the app sets it with `setEnd`, which also pulls a later time back to the new end. Ticks fall every 12 h on 48 h and every 24 h or more on longer trips.
 - **Loading and failure states:**
   - While a plan is fetching, the map shows "Planning routes…" (the panel announces the same thing to screen readers).
   - The map can fail in three ways, and none of them blocks the planner, which holds every fact the map shows.

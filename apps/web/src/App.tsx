@@ -9,7 +9,7 @@ import { StyleSwitcher } from './features/map/StyleSwitcher'
 import { BottomSheet, type SheetSnap } from './features/phone/BottomSheet'
 import { PhoneBar } from './features/phone/PhoneBar'
 import { usePhoneScreen } from './features/phone/usePhoneScreen'
-import { usePlaybackControls } from './features/playback/context'
+import { timelineEnd, usePlaybackControls } from './features/playback/context'
 import { PlaybackProvider } from './features/playback/PlaybackProvider'
 import { type HeatmapStatus, TimelineBar } from './features/playback/TimelineBar'
 import { PlannerPanel, PlanOutput } from './features/planner/PlannerPanel'
@@ -49,7 +49,7 @@ function Workspace() {
   const [request, setRequest] = useState<PlanRequest | null>(null)
   const [heatmapOn, setHeatmapOn] = useState(false)
   const { selectedId, select, focus } = useSelection()
-  const { reset, play } = usePlaybackControls()
+  const { reset, play, setEnd } = usePlaybackControls()
   const { setPlace, picking, origin, destination } = useTripDraft()
   const units = useUnits()
   // Same query as the panel's (same key), so this shares its result instead of refetching.
@@ -71,6 +71,10 @@ function Workspace() {
     [heatmap.data, shown],
   )
   const route = shown?.routes.find((r) => r.id === selectedRoute(shown, selectedId))
+
+  // The timeline runs to the selected truck's arrival (at least the heatmap's 48 hours).
+  const end = timelineEnd(route)
+  useEffect(() => setEnd(end), [end, setEnd])
 
   // A place typed as free text is resolved by the server: adopt its name and point, so the pin
   // appears and can be dragged. Only while the field still holds the text that was sent.

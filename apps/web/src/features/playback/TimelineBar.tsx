@@ -3,7 +3,7 @@ import { useId, useMemo } from 'react'
 
 import { formatDayTime, formatDuration } from '../../lib/format'
 import { useUnits } from '../../lib/units'
-import { MAX_HOURS, PAGE_HOURS, STEP_HOURS, usePlayback } from './context'
+import { HEATMAP_SPAN_HOURS, PAGE_HOURS, STEP_HOURS, timelineTicks, usePlayback } from './context'
 import './playback.css'
 import { describeTruck, routeClock, truckAt } from './truck'
 
@@ -21,11 +21,12 @@ interface TimelineBarProps {
   }
 }
 
-const TICKS = [0, 12, 24, 36, 48]
-
-/** The 0–48 h timeline under the map (FR-8): play/pause, slider, readout, heatmap switch. */
+/**
+ * The timeline under the map (FR-8): play/pause, slider, readout, heatmap switch. It runs from
+ * departure to the selected truck's arrival, and at least the heatmap's 48 hours.
+ */
 export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
-  const { hours, playing, seek, play, pause } = usePlayback()
+  const { hours, end, playing, seek, play, pause } = usePlayback()
   const sliderId = useId()
   const clock = useMemo(() => routeClock(route, plan.departure), [route, plan.departure])
   const at = new Date(Date.parse(plan.departure) + hours * 3_600_000).toISOString()
@@ -33,6 +34,9 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
   const after = hours > 0 ? `+${formatDuration(hours * 3600, { compact: true })}` : 'Departure'
   const units = useUnits()
   const truck = describeTruck(truckAt(clock, hours * 3600), route.id, hours, units)
+  const heatmapOn = heatmap.status === 'loading' || heatmap.status === 'ready'
+  const pastHeatmap = heatmapOn && hours > HEATMAP_SPAN_HOURS
+  const detail = `${after} · ${truck}${pastHeatmap ? ` · Heatmap ends at +${HEATMAP_SPAN_HOURS}h` : ''}`
 
   return (
     <section className="timeline" aria-label="Forecast timeline">
@@ -40,7 +44,7 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
         type="button"
         className="timeline__play"
         onClick={playing ? pause : play}
-        aria-label={playing ? 'Pause' : 'Play the next 48 hours'}
+        aria-label={playing ? 'Pause' : 'Play the trip'}
       >
         {playing ? <PauseIcon /> : <PlayIcon />}
       </button>
@@ -53,7 +57,7 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
           id={sliderId}
           type="range"
           min={0}
-          max={MAX_HOURS}
+          max={end}
           step={STEP_HOURS}
           value={hours}
           onChange={(e) => seek(Number(e.target.value))}
@@ -68,17 +72,22 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
           aria-valuetext={`${when}, ${hours > 0 ? `${formatDuration(hours * 3600)} after departure` : 'departure'}. ${truck}`}
         />
         <div className="timeline__ticks" aria-hidden="true">
-          {TICKS.map((t) => (
-            <span key={t}>{t === 0 ? '0' : `+${t}h`}</span>
-          ))}
+          {timelineTicks(end).map((t) => {
+            // Shifted by its own share of the width, so the first and last stay inside the track.
+            const share = `${(t / end) * 100}%`
+            return (
+              <span key={t} style={{ left: share, transform: `translateX(-${share})` }}>
+                {t === 0 ? '0' : `+${t}h`}
+              </span>
+            )
+          })}
         </div>
       </div>
 
       <p className="timeline__readout">
         <strong>{when}</strong>
-        <span>
-          {after} · {truck}
-        </span>
+        {/* Shortened with an ellipsis when narrow; the title has it all. */}
+        <span title={detail}>{detail}</span>
       </p>
 
       <HeatmapSwitch {...heatmap} />

@@ -5,18 +5,15 @@ import { useState } from 'react'
 
 import { jsonResponse, planFixture } from '../../test/fixtures'
 import { renderWithQuery } from '../../test/render'
+import { SelectionProvider } from '../selection/SelectionProvider'
 import { PlannerPanel } from './PlannerPanel'
 
 function Harness() {
   const [request, setRequest] = useState<PlanRequest | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
   return (
-    <PlannerPanel
-      request={request}
-      onRequest={setRequest}
-      selectedId={selected}
-      onSelect={setSelected}
-    />
+    <SelectionProvider>
+      <PlannerPanel request={request} onRequest={setRequest} />
+    </SelectionProvider>
   )
 }
 
@@ -94,6 +91,18 @@ describe('PlannerPanel', () => {
       within(table).getByText('Wind 38.0 mph with a 42,000 lb load → Severe (load rule)'),
     ).toBeInTheDocument()
     expect(within(table).getByText(/^Break, 30 min, until/)).toBeInTheDocument()
+  })
+
+  it('marks the checkpoint picked for the map, and drops it when another route is selected', async () => {
+    renderWithQuery(<Harness />)
+    await fillAndSubmit()
+    const show = await screen.findByRole('button', { name: 'Show mile 25 on the map' })
+    await userEvent.click(show)
+    expect(show.closest('tr')).toHaveAttribute('aria-current', 'true')
+
+    await userEvent.click(screen.getByRole('radio', { name: /^Route C/ }))
+    const again = screen.getByRole('button', { name: 'Show mile 25 on the map' })
+    expect(again.closest('tr')).not.toHaveAttribute('aria-current')
   })
 
   it('puts a server error on the field it is about', async () => {

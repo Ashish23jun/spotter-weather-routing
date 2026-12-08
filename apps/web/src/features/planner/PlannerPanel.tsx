@@ -1,5 +1,6 @@
 import type { PlanRequest } from '@spotter/api-client'
 
+import { useSelection } from '../selection/context'
 import { PlanError, PlanResults, PlanSkeleton } from './PlanResults'
 import { usePlan } from './queries'
 import { selectedRoute } from './selection'
@@ -10,13 +11,12 @@ import './planner.css'
 interface PlannerPanelProps {
   request: PlanRequest | null
   onRequest: (request: PlanRequest) => void
-  selectedId: string | null
-  onSelect: (routeId: string) => void
 }
 
 /** Left panel: the trip form, then the recommendation, route cards and checkpoint table. */
-export function PlannerPanel({ request, onRequest, selectedId, onSelect }: PlannerPanelProps) {
+export function PlannerPanel({ request, onRequest }: PlannerPanelProps) {
   const plan = usePlan(request)
+  const { selectedId, select } = useSelection()
   const error = plan.error
   const fieldError = error && isTripField(error.field)
   const serverErrors: FieldErrors =
@@ -34,7 +34,7 @@ export function PlannerPanel({ request, onRequest, selectedId, onSelect }: Plann
           <PlanResults
             plan={plan.data}
             selectedId={selectedRoute(plan.data, selectedId)}
-            onSelect={onSelect}
+            onSelect={select}
           />
         )}
         {!request && <EmptyState />}

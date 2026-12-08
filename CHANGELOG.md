@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- M4 map:
+  - All routes drawn on one map: the selected route coloured by risk segment with risk-coloured
+    checkpoints, the others in grey; white casing so overlays read on all five base styles
+  - Route letter labels (buttons) placed on each route's own stretch and kept apart; HOS stop
+    pills; origin and destination pins; a risk legend
+  - Checkpoint tooltip on hover and popup on click (ETA, risk with the rule behind it, weather)
+  - Selection shared by the panel and the map: a card, a route letter or a route line selects
+    the route everywhere, and the selected card scrolls into view; a table mile opens that
+    checkpoint's popup on the map, and a checkpoint clicked on the map highlights its row
+  - Fits each new plan in view; style switches keep overlays and the camera, with no refetch
+  - Tests for the GeoJSON builders, label placement, the risk colour expression (run through
+    MapLibre's style-spec) and checkpoint focus (56 web tests in all)
 - M3 planner UI:
   - Trip form with place autocomplete (WAI-ARIA combobox, debounced, keyboard picking),
     departure, load, checkpoint spacing and rest-break toggle; the API's rules checked before

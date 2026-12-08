@@ -7,16 +7,24 @@ export interface RiskLevelInfo {
   label: string
   /** Key in `metrics.miles_by_level`. */
   key: MilesKey
-  /** CSS custom property holding the level's colour (design doc §12.4). */
+  /** CSS custom property holding the level's colour (design doc §12.6). */
   color: string
+  /** The same colour as hex, for MapLibre paint expressions (which can't read CSS). */
+  hex: string
 }
 
 export const RISK_LEVELS: readonly RiskLevelInfo[] = [
-  { level: 0, label: 'Low', key: 'low', color: 'var(--risk-low)' },
-  { level: 1, label: 'Moderate', key: 'moderate', color: 'var(--risk-moderate)' },
-  { level: 2, label: 'High', key: 'high', color: 'var(--risk-high)' },
-  { level: 3, label: 'Severe', key: 'severe', color: 'var(--risk-severe)' },
-  { level: 4, label: 'No Travel', key: 'no_travel', color: 'var(--risk-no-travel)' },
+  { level: 0, label: 'Low', key: 'low', color: 'var(--risk-low)', hex: '#16a34a' },
+  { level: 1, label: 'Moderate', key: 'moderate', color: 'var(--risk-moderate)', hex: '#eab308' },
+  { level: 2, label: 'High', key: 'high', color: 'var(--risk-high)', hex: '#f97316' },
+  { level: 3, label: 'Severe', key: 'severe', color: 'var(--risk-severe)', hex: '#dc2626' },
+  {
+    level: 4,
+    label: 'No Travel',
+    key: 'no_travel',
+    color: 'var(--risk-no-travel)',
+    hex: '#7e22ce',
+  },
 ]
 
 export function riskInfo(level: number): RiskLevelInfo {

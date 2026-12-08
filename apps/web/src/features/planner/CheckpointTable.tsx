@@ -1,8 +1,10 @@
 import type { Checkpoint, Route } from '@spotter/api-client'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, useEffect, useRef } from 'react'
 
 import { formatDayTime, formatDuration, timeZoneLabel } from '../../lib/format'
 import { explainCheckpoint, riskInfo } from '../../lib/risk'
+import { reveal } from '../../lib/reveal'
+import { useSelection } from '../selection/context'
 import { timelineRows } from './timeline'
 
 function weatherDetail(c: Checkpoint): string {
@@ -26,6 +28,8 @@ export function CheckpointTable({ route, loadLb }: CheckpointTableProps) {
   const rows = timelineRows(route)
   const worstSeq = route.metrics.worst_checkpoint_seq
   const zone = timeZoneLabel(new Date(route.checkpoints[0]?.eta ?? route.arrival))
+  const { focus, setFocus } = useSelection()
+  const focusedSeq = focus?.route === route.id ? focus.seq : null
 
   return (
     <table className="checkpoints">
@@ -61,6 +65,8 @@ export function CheckpointTable({ route, loadLb }: CheckpointTableProps) {
               loadLb={loadLb}
               worst={row.checkpoint.seq === worstSeq && row.checkpoint.level > 0}
               last={row.checkpoint.seq === route.checkpoints.length - 1}
+              focused={row.checkpoint.seq === focusedSeq}
+              onShow={() => setFocus({ route: route.id, seq: row.checkpoint.seq })}
             />
           ),
         )}
@@ -74,14 +80,37 @@ interface CheckpointRowProps {
   loadLb: number
   worst: boolean
   last: boolean
+  focused: boolean
+  onShow: () => void
 }
 
-function CheckpointRow({ checkpoint: c, loadLb, worst, last }: CheckpointRowProps) {
+function CheckpointRow({
+  checkpoint: c,
+  loadLb,
+  worst,
+  last,
+  focused,
+  onShow,
+}: CheckpointRowProps) {
   const risk = riskInfo(c.level)
+  const row = useRef<HTMLTableRowElement>(null)
+  useEffect(() => {
+    // Picked on the map: bring the row into view without jumping if it already is.
+    if (focused) reveal(row.current)
+  }, [focused])
+  const classes = [worst && 'is-worst', focused && 'is-focused'].filter(Boolean).join(' ')
+  const mile = c.mile.toFixed(c.mile % 1 === 0 ? 0 : 1)
   return (
-    <tr className={worst ? 'is-worst' : undefined}>
+    <tr ref={row} className={classes || undefined} aria-current={focused ? 'true' : undefined}>
       <td>
-        {c.mile.toFixed(c.mile % 1 === 0 ? 0 : 1)}
+        <button
+          type="button"
+          className="checkpoints__show"
+          onClick={onShow}
+          aria-label={`Show mile ${mile} on the map`}
+        >
+          {mile}
+        </button>
         {c.seq === 0 && <span className="checkpoints__tag">Start</span>}
         {last && <span className="checkpoints__tag">End</span>}
       </td>

@@ -633,31 +633,37 @@ Every setting comes from environment variables, documented in `.env.example`:
 ### 12.1 Component tree
 
 ```
-App
+App ── SelectionProvider (selected route, focused checkpoint)
 ├─ PlannerPanel (left sidebar)
 │   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete), departure, load, interval, HOS toggle
 │   ├─ RecommendationBanner (verdict + reason) and Notices (API warnings)
 │   ├─ RouteCards ── RouteCard ×3 (radio group: metrics, RiskBar, worst checkpoint)
-│   └─ CheckpointTable (selected route; checkpoints and HOS stops in driving order)
+│   └─ CheckpointTable (selected route; checkpoints and HOS stops in driving order;
+│                       each mile is a "show on the map" button)
 └─ MapPanel
-    ├─ MapView (react-map-gl/maplibre)
-    │   ├─ RoutesLayer (inactive routes: thin grey; selected: risk-colored segments + casing)
-    │   ├─ CheckpointsLayer (circles by level, hover tooltip, click popup)
-    │   ├─ StopsLayer (HOS break/rest icons)
-    │   ├─ HeatmapLayer (below routes)
-    │   └─ TruckMarker (position at slider time)
-    ├─ TimeSlider (0–48 h, 15 min steps, play/pause, absolute + relative time label)
-    ├─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
-    └─ Legend
+    ├─ MapView (react-map-gl/maplibre; fits the plan, routes clicks and hover)
+    │   ├─ PlanLayers (GeoJSON sources and layers: white casing, grey inactive routes,
+    │   │              risk segments and checkpoint circles of the selected route,
+    │   │              a wide invisible hit line per route, a ring on hovered/focused checkpoints)
+    │   ├─ PlanMarkers (HTML markers: route letter buttons, HOS stop pills, origin/destination pins)
+    │   ├─ CheckpointPopup (click or table pick) and CheckpointTooltip (hover)
+    │   ├─ Legend (risk colours of the selected route, "other routes")
+    │   ├─ HeatmapLayer (below routes)                                          M5
+    │   └─ TruckMarker (position at slider time)                                M5
+    ├─ TimeSlider (0–48 h, 15 min steps, play/pause, absolute + relative time label)   M5
+    └─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
 ```
+
+Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON builders in `features/map/geojson.ts` (pure, unit-tested). The risk colour `match` expression is checked by running it through MapLibre's own style-spec compiler in a test.
 
 ### 12.2 State
 
 - **Server state:** TanStack Query (`usePlan`, `useHeatmap`, `useGeocode`) handles caching and cancellation. The plan query is keyed by the whole request: submitting a changed request aborts the one in flight (the latest wins), and submitting the same request again joins it instead of sending a duplicate. Plans are never retried automatically (most errors are about the input, and a rate limit only gets worse); transient failures show a **Try again** button.
 - **Geocoding:** 300 ms debounce, at least 3 characters, cached for an hour per query; the previous suggestions stay visible while the next ones load.
 - **Errors:** the API's `field` puts an error on its input (for example `LOCATION_NOT_FOUND` on the destination); editing that input clears it. Other errors show in a banner. The form checks the same rules as the API before sending (§13).
-- **Selection:** a new plan selects its recommended route; the user's pick is kept only while it exists in the current plan.
-- **UI state:** a small React context for `selectedRouteId`, `sliderHours` and `mapStyle`. `sliderHours` lives in a ref plus a requestAnimationFrame loop, so playback doesn't re-render the React tree every frame.
+- **Selection:** a new plan selects its recommended route; the user's pick is kept only while it exists in the current plan. The panel and the map share it through `SelectionProvider`: picking a card, a route letter or a route line on the map all call the same `select`, so the card, the map and the table always agree (FR-7). A card selected from the map scrolls into view in the panel (only as far as needed, and without animation under `prefers-reduced-motion`).
+- **Focused checkpoint:** clicking a checkpoint on the map, or its mile in the table, focuses it: the map opens its popup (panning only if it is off screen), rings it, and the table highlights and reveals its row (`aria-current`). Focus belongs to one route, so selecting another route clears it.
+- **UI state:** a small React context for the selection and focus, plus `sliderHours` and `mapStyle`. `sliderHours` lives in a ref plus a requestAnimationFrame loop, so playback doesn't re-render the React tree every frame.
 
 ### 12.3 Map performance techniques
 
@@ -668,8 +674,10 @@ App
 3. **Heatmap radius follows the zoom level** (an exponential base-2 interpolation), so the grid spacing in pixels stays filled at every zoom.
 4. **Truck marker:** binary search over `vertex_offsets_s`, then linear interpolation. One `setData` call per animation frame on a single-point source.
 5. **Smaller payloads:** geometry is simplified on the server (Douglas–Peucker, about 30 m tolerance), with coordinates at 5 decimals.
-6. **Re-hydrating after a style switch:** on `style.load`, overlays are re-added from data already in memory (no refetch). Slider and selection state are preserved.
+6. **Re-hydrating after a style switch:** react-map-gl re-adds its `<Source>`/`<Layer>` children when the new style loads, from GeoJSON already in memory (no refetch, no new API call), and the camera stays where it is. HTML markers (route letters, stops, pins) are not part of the style, so they never flicker. Selection and slider state live in React and are untouched.
 7. **Heatmap loads separately:** routes appear as soon as `/plan` returns, and the heatmap fades in when `/heatmap` resolves.
+8. **Hover is cheap:** mouse moves fire constantly, so hover state only updates when the feature under the pointer changes, and the hover highlight is a filter change, not new data. Only two layers are interactive (`checkpoints` and the invisible `route-hit`); the hit line is 18 px wide so a route is easy to click at any zoom.
+9. **Route labels don't overlap:** each letter goes on the stretch of its route no other route uses, placed best route first, each kept at least 1.5° from the labels already placed when its route allows it.
 
 ### 12.4 Long tables
 
@@ -681,6 +689,7 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 - Route cards and the interval and style controls are native radio groups, so they work with the keyboard and announce their state.
 - The risk bar has a text equivalent ("Miles by risk: Low 1,011 mi, Moderate 50 mi"). Risk is always shown as a label, never by colour alone.
 - Results are in a polite live region; field errors use `role="alert"` and `aria-invalid`, and focus moves to the first invalid field.
+- On the map, route letters are buttons (`aria-pressed`, "Route A, recommended"), so a keyboard user can select a route there too. Pins, stop pills and checkpoint circles are hidden from screen readers: the panel lists the same facts as text, and each table row has a "Show mile N on the map" button that opens the map popup.
 - The layout stacks on narrow screens, with the map kept in view above the planner.
 
 ### 12.6 Visual language
@@ -870,7 +879,7 @@ spotter-weather-routing/
 | M1 Domain | `rules`, `recommend`, `eta` (HOS), `checkpoints`, `geo`, `heatmap` grid with full unit tests | Domain coverage ≥ 95% |
 | M2 Providers + `/plan` | Photon (+ Open-Meteo geocoding fallback), Valhalla (+ alternates), OSRM for long trips and fallback, Open-Meteo batching, cache and budget, error mapping, `/geocode` `/plan` `/heatmap` | Done: 322 tests, 97% coverage; live smoke runs in §7.1 |
 | M3 Planner UI | Form, autocomplete, route cards, recommendation banner, checkpoint table | Done: full flow checked live against the real providers; 40 web tests |
-| M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | AC for FR-7 and FR-9 pass |
+| M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | Done: FR-7 and FR-9 checked live on all five styles; 56 web tests |
 | M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | 0 requests on slider move; smooth playback |
 | M6 Hardening | Edge cases (§13), accessibility pass, loading and error states, performance budgets checked | §7.1 budgets met |
 | M7 Ship | Docker, Render deploy, README, decision records, Loom script | Hosted URL live; repo public |

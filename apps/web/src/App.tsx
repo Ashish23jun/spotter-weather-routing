@@ -4,13 +4,25 @@ import { useState } from 'react'
 import { MapView } from './features/map/MapView'
 import { StyleSwitcher } from './features/map/StyleSwitcher'
 import { PlannerPanel } from './features/planner/PlannerPanel'
+import { usePlan } from './features/planner/queries'
+import { useSelection } from './features/selection/context'
+import { SelectionProvider } from './features/selection/SelectionProvider'
 import { DEFAULT_MAP_STYLE, type MapStyleId } from './lib/mapStyles'
 
 export function App() {
+  return (
+    <SelectionProvider>
+      <Workspace />
+    </SelectionProvider>
+  )
+}
+
+function Workspace() {
   const [styleId, setStyleId] = useState<MapStyleId>(DEFAULT_MAP_STYLE)
   const [request, setRequest] = useState<PlanRequest | null>(null)
-  // The user's route pick; reset on each new plan so the recommended route shows first.
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const { select } = useSelection()
+  // Same query as the panel's (same key), so this shares its result instead of refetching.
+  const plan = usePlan(request)
 
   return (
     <div className="app">
@@ -23,14 +35,12 @@ export function App() {
           request={request}
           onRequest={(next) => {
             setRequest(next)
-            setSelectedId(null)
+            select(null) // each new plan opens on its recommended route
           }}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
         />
       </aside>
       <main className="map-area">
-        <MapView styleId={styleId} />
+        <MapView styleId={styleId} plan={plan.isFetching ? undefined : plan.data} />
         <StyleSwitcher value={styleId} onChange={setStyleId} />
       </main>
     </div>

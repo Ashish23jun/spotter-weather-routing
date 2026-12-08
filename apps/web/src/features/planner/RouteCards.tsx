@@ -1,7 +1,8 @@
 import type { PlanResponse, Route } from '@spotter/api-client'
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { formatDayTime, formatDuration, formatMiles } from '../../lib/format'
+import { reveal } from '../../lib/reveal'
 import { explainCheckpoint, riskInfo } from '../../lib/risk'
 import { RiskBar } from './RiskBar'
 
@@ -48,8 +49,17 @@ function RouteCard({ route, loadLb, name, selected, onSelect }: RouteCardProps) 
   const max = riskInfo(metrics.max_level)
   const restSeconds = route.total_seconds - route.drive_seconds
 
+  // Selected later (on the map, say): bring the card into view. Not on first render, so a
+  // new plan does not scroll the panel away from the form.
+  const card = useRef<HTMLLabelElement>(null)
+  const wasSelected = useRef(selected)
+  useEffect(() => {
+    if (selected && !wasSelected.current) reveal(card.current)
+    wasSelected.current = selected
+  }, [selected])
+
   return (
-    <label className={`route-card${selected ? ' is-selected' : ''}`}>
+    <label ref={card} className={`route-card${selected ? ' is-selected' : ''}`}>
       <input
         type="radio"
         name={name}

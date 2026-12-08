@@ -1,0 +1,122 @@
+:root {
+  --risk-low: #16a34a;
+  --risk-moderate: #eab308;
+  --risk-high: #f97316;
+  --risk-severe: #dc2626;
+  --risk-no-travel: #7e22ce;
+
+  --ink: #0f172a;
+  --ink-muted: #475569;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --border: #e2e8f0;
+  --accent: #0e4f5c;
+
+  --radius: 10px;
+  --panel-width: 400px;
+  font-family:
+    Inter,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.app {
+  display: grid;
+  grid-template-columns: var(--panel-width) 1fr;
+  height: 100%;
+}
+
+.panel {
+  overflow-y: auto;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  padding: 20px;
+}
+
+.panel__header h1 {
+  margin: 0 0 4px;
+  font-size: 1.15rem;
+}
+
+.panel__header p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+.map-area {
+  position: relative;
+  min-height: 0;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.style-switcher {
+  margin: 0;
+  border: 0;
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.2);
+}
+
+.style-switcher label {
+  border-radius: 7px;
+  background: transparent;
+  padding: 6px 10px;
+  font-size: 0.8rem;
+  user-select: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.style-switcher label:hover {
+  background: var(--surface-muted);
+}
+
+.style-switcher label.is-active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.style-switcher label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 800px) {
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 60vh;
+  }
+}

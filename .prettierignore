@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+uv.lock
+**/dist
+**/node_modules
+packages/api-client/src/schema.d.ts
+apps/api
+*.md

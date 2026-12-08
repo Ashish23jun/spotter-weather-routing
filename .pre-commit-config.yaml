@@ -1,0 +1,37 @@
+# Install once with: uvx pre-commit install
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.0
+    hooks:
+      - id: ruff-check
+        args: [--fix]
+      - id: ruff-format
+  - repo: local
+    hooks:
+      - id: prettier
+        name: prettier
+        entry: pnpm exec prettier --write --ignore-unknown
+        language: system
+        types_or: [ts, tsx, javascript, json, css, yaml, html]
+      - id: oxlint
+        name: oxlint
+        entry: pnpm --filter web exec oxlint --deny-warnings src
+        language: system
+        files: ^apps/web/src/.*\.(ts|tsx)$
+        pass_filenames: false
+      - id: mypy
+        name: mypy (api)
+        entry: bash -c 'cd apps/api && uv run --all-packages mypy src'
+        language: system
+        files: ^apps/api/src/.*\.py$
+        pass_filenames: false

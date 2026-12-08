@@ -1,0 +1,42 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Weather-Aware Truck Routing API",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/v1/health/": {
+      "get": {
+        "operationId": "health",
+        "description": "Liveness check. Never calls upstream providers (design doc §7.5).",
+        "tags": ["health"],
+        "security": [{}],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": ""
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": ["status"]
+      }
+    }
+  }
+}

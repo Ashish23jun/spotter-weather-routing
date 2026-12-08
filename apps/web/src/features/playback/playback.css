@@ -1,7 +1,8 @@
 /* Timeline bar under the map (FR-8) and the truck marker. */
 
 .map-area.has-timeline {
-  --timeline-space: 104px;
+  /* The bar's height plus its inset: measured in the browser (design doc §12.2). */
+  --timeline-space: 112px;
 }
 
 /* Keep MapLibre's scale and attribution, and the legend, above the timeline. */
@@ -11,25 +12,25 @@
 }
 
 .map-area.has-timeline .map-legend {
-  bottom: calc(var(--timeline-space) + 4px);
+  bottom: calc(var(--timeline-space) + var(--space-1));
 }
 
 .timeline {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  left: 12px;
+  right: var(--map-inset);
+  bottom: var(--map-inset);
+  left: var(--map-inset);
   z-index: 2;
   display: grid;
   grid-template-areas:
     'play track track'
     'play readout heatmap';
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 2px 14px;
+  gap: var(--space-1) var(--space-4);
   align-items: center;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: rgb(255 255 255 / 0.96);
-  padding: 8px 12px;
+  padding: var(--space-3) var(--space-4);
   box-shadow: 0 2px 10px rgb(15 23 42 / 0.22);
 }
 
@@ -37,13 +38,14 @@
   grid-area: play;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: var(--icon-button);
+  height: var(--icon-button);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--accent);
   color: #fff;
   cursor: pointer;
+  transition: background var(--motion);
 }
 
 .timeline__play:hover {
@@ -65,15 +67,17 @@
 .timeline__track input {
   display: block;
   width: 100%;
-  margin: 2px 0;
+  margin: var(--space-0-5) 0;
   accent-color: var(--accent);
   cursor: pointer;
 }
 
+/* Hour ticks: the one place text is 11px, like calendar labels. */
 .timeline__ticks {
   display: flex;
   justify-content: space-between;
-  font-size: 0.66rem;
+  font-size: var(--text-tick);
+  line-height: var(--leading-tick);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -81,16 +85,18 @@
 .timeline__readout {
   grid-area: readout;
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
   min-width: 0;
   margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.3;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }
 
 .timeline__readout strong {
-  font-size: 0.86rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: var(--leading-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -104,23 +110,30 @@
 .timeline__heatmap {
   grid-area: heatmap;
   display: inline-flex;
-  gap: 7px;
+  gap: var(--space-2);
   align-items: center;
+  min-height: var(--control-h-sm);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface);
-  padding: 6px 11px;
+  padding: 0 var(--space-3);
   font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
   white-space: nowrap;
   color: var(--ink);
+  box-shadow: var(--shadow-control);
   cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion);
 }
 
 .timeline__heatmap.is-on {
   border-color: var(--accent);
   background: var(--accent-soft);
+  font-weight: 600;
   color: var(--accent-strong);
 }
 
@@ -131,8 +144,8 @@
 
 .timeline__heatmap-swatch {
   width: 22px;
-  height: 8px;
-  border-radius: 4px;
+  height: var(--space-2);
+  border-radius: var(--radius-full);
   background: linear-gradient(
     90deg,
     var(--risk-low),
@@ -150,18 +163,20 @@
 .timeline__heatmap.is-error {
   cursor: default;
   border-color: var(--risk-severe);
+  border-radius: var(--radius-control);
   background: #fef2f2;
-  font-weight: 500;
+  padding: var(--space-1) var(--space-3);
   white-space: normal;
   color: var(--ink);
 }
 
 .timeline__heatmap.is-error button {
+  min-height: var(--control-h-sm);
   border: 0;
   background: none;
   padding: 0;
   font: inherit;
-  font-weight: 700;
+  font-weight: 600;
   color: var(--accent);
   cursor: pointer;
 }
@@ -173,15 +188,21 @@
   }
 
   .timeline {
-    right: 8px;
-    bottom: 8px;
-    left: 8px;
-    gap: 2px 10px;
-    padding: 6px 10px;
+    right: var(--space-2);
+    bottom: var(--space-2);
+    left: var(--space-2);
+    gap: var(--space-0-5) var(--space-3);
+    padding: var(--space-2) var(--space-3);
   }
 
   .map-area.has-timeline {
-    --timeline-space: 118px;
+    --timeline-space: 124px;
+  }
+
+  .timeline__heatmap {
+    padding: 0 var(--space-2);
+    font-size: var(--text-caption);
+    line-height: var(--leading-caption);
   }
 
   .timeline__readout {
@@ -213,7 +234,7 @@
   width: 28px;
   height: 28px;
   border: 2px solid #fff;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--ink);
   color: #fff;
   box-shadow: 0 1px 5px rgb(15 23 42 / 0.45);

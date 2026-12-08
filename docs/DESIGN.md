@@ -691,7 +691,8 @@ App ── TripDraftProvider (origin and destination being edited, pick mode, us
     │   └─ TruckMarker (the selected route's truck at the slider time)
     ├─ TimelineBar (play/pause, 0–48 h slider in 15 min steps, time and truck readout,
     │               heatmap switch with loading, error and retry states)
-    └─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
+    ├─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
+    └─ phones only: PhoneBar (trip + Edit) and BottomSheet (PlanOutput: verdict, cards, table)
 ```
 
 Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON builders in `features/map/geojson.ts` (pure, unit-tested). The risk colour `match` expression is checked by running it through MapLibre's own style-spec compiler in a test.
@@ -708,6 +709,12 @@ Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON 
   - Dragging a pin of a planned trip plans it again from the new place. A place typed as free text adopts the server's name and point after planning, so its pin can be dragged too.
   - The camera follows the draft: a new point is brought into view (both points framed once both exist), but it never moves when every point is already on screen.
 - **Display units:** `lib/units.ts` holds the system (`imperial` or `metric`) in a tiny external store, remembered in `localStorage`. The default is imperial where roads are measured in miles (US, Liberia, Myanmar, from the browser's locale) and metric elsewhere. Every number on screen goes through it; the API stays imperial, and server-written messages (reasons, warnings) keep its units. In metric, a risk explanation shows the rule's own value in brackets ("Wind 61 km/h (38.0 mph)"), so the threshold stays checkable against §5. A typed load keeps the unit it was typed in: switching units never changes a number the user entered.
+- **Phone layout (≤ 800 px, D-24):** two full screens instead of a squeezed map over a form.
+  - **Form screen:** the planner fills the screen and "Plan routes" stays pinned at the bottom. The map is already loaded behind it (made `inert`), so it keeps its size and frames the plan while the form is still showing. "On map" shows the map alone with the hint at the bottom; the tap fills the field and returns to the form.
+  - **Planning:** the form stays while the plan loads and opens the map only when it succeeds, once per submit. A failure stays on the form: a field error on its field, any other error scrolled into view under the form.
+  - **Map screen:** a top bar with the trip and **Edit**; the map; the timeline; and a bottom sheet with three heights (the verdict; 55% for the route cards; full height under the top bar for the checkpoint list). The handle is a button that steps through the heights, the sheet can be dragged (height set directly during the drag, snapped to the nearest height in the direction of the throw on release), and Escape shrinks it. Each new request opens it at the verdict; picking a checkpoint shrinks it so the popup shows. The timeline hides while the sheet is open past its smallest height.
+  - **Back button:** opening the map pushes a history entry, so the phone's back button (or Edit) returns to the form, with everything typed still there, instead of leaving the app.
+  - **Map insets:** plans are framed, and picked checkpoints centred, in the band between the top bar and the sheet (`MapView`'s `insets`, scaled down on short screens).
 - **UI state:** a small React context for the selection and focus; `mapStyle` in the workspace.
 - **Slider time:** `PlaybackProvider` holds the hours after departure and drives playback with a requestAnimationFrame loop (48 h in 24 s; a long frame gap, such as a background tab, doesn't jump ahead). Time and controls are separate contexts: only the slider, the heatmap layers and the truck read the time, so playback re-renders those three and never the map or the panel. A new plan resets the time to departure.
 - **Loading and failure states:**
@@ -766,6 +773,18 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 - Default style is **Positron**. Liberty and Bright draw roads in yellow and orange, which compete with the risk palette. They're still offered, but the overlays get a white casing.
 - "3D" is not offered: it's Liberty plus building extrusions, which is meaningless at highway zoom levels.
 
+**Type, spacing and shape.** One set of tokens in `styles/global.css`; stylesheets use only those (the colours above are unchanged).
+
+| Token group | Values |
+|---|---|
+| Font | Inter, self-hosted (`@fontsource/inter`), weights 400 / 500 / 600 / 700 only; the browser downloads only the character subsets a page uses |
+| Text (size / line height) | caption 12 / 16 (hints, chips, labels), body-sm 14 / 20 (the workhorse: labels, buttons, table cells), body 16 / 24 (inputs), title-sm 18 / 28 (page title, verdict), title 20 / 28, title-lg 24 / 32. Nothing under 12px except the timeline's hour ticks (11px). Hierarchy comes from weight and the muted colour; headings use -0.01em tracking. |
+| Spacing | 2, 4, 6, 8, 12, 16, 20, 24, 32, 40 px; most gaps 8 or 12, sections 16 or 20, panel gutter 16 |
+| Radius | cards, popups and floating panels 16; segmented tracks and inner panels 12 (selected segment 10); buttons, inputs and chips 8; pills, badges and round buttons fully round |
+| Sizes | inputs 40 high with 16px text; buttons 36 (primary 40); segments, link buttons and the smallest targets 32; table rows at least 48; checkbox 20; status chips 24 |
+
+`node scripts/check-design.mjs` runs with `pnpm lint` and fails the build on a text size that isn't a token, the 11px size outside the timeline, or a font weight that isn't loaded.
+
 ---
 
 ## 13. Validation and edge cases
@@ -802,6 +821,8 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 | Trip crosses time zones | All times in UTC internally; displayed in the browser's time zone with its abbreviation |
 | User changes the interval mid-request | The previous request is aborted and the latest wins |
 | Double-click on "Plan" | The identical request joins the one in flight; nothing is sent twice |
+| Phone: plan fails | Stays on the form with the reason in view; the map opens only on success |
+| Phone: back button on the map | Returns to the form with every value kept |
 
 ---
 
@@ -996,6 +1017,7 @@ spotter-weather-routing/
 | D-21 | Animate the heatmap by cross-fading one layer per hour, not by interpolating `heatmap-weight` | A data-driven weight change makes MapLibre lay the tiles out again in its worker on every slider move (one frame late at best); opacity is a uniform, applied in the same frame. 49 layers of ≤ 200 points are laid out once, and hidden ones cost nothing |
 | D-22 | Trip places live in a shared draft, editable from the form and the map | Ride-hailing apps set places by search, current location, a tap or a drag; all four must agree, so neither the form nor the map can own them |
 | D-23 | Imperial units on the wire; metric is display only | The brief's rules are in mph, in/hr and lb; converting at the edge keeps one source of truth and lets every threshold be checked in its own unit |
+| D-24 | Phones get a form screen, then a map screen with a pull-up sheet | A map squeezed above a form leaves both too small; one task per screen, as in ride-hailing and maps apps, with the results a swipe (or tap) away and the back button behaving as expected |
 
 ---
 

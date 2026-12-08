@@ -7,12 +7,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b --noEmit",
-    "lint": "oxlint --deny-warnings src",
+    "lint": "oxlint --deny-warnings src && node scripts/check-design.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
     "@spotter/api-client": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
     "maplibre-gl": "^6.21.0",

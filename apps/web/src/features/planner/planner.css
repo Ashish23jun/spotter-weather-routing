@@ -4,13 +4,13 @@
 
 .trip-form {
   display: grid;
-  gap: 4px;
-  margin-top: 18px;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }
 
 .field {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1-5);
   min-width: 0;
   margin: 0;
   border: 0;
@@ -18,12 +18,17 @@
 }
 
 .field > label,
-.field > legend {
+.field > legend,
+.place-input__head > label {
   padding: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
   color: var(--ink);
+}
+
+.field > legend {
+  margin-bottom: var(--space-1-5);
 }
 
 .field__unit {
@@ -36,17 +41,19 @@
 .field input[type='datetime-local'] {
   width: 100%;
   min-width: 0;
-  min-height: 38px;
+  height: var(--input-h);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
-  padding: 8px 10px;
+  padding: 0 var(--space-3);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
   color: var(--ink);
+  box-shadow: var(--shadow-control);
   transition:
-    border-color 120ms,
-    box-shadow 120ms;
+    border-color var(--motion),
+    box-shadow var(--motion);
 }
 
 .field input:focus-visible {
@@ -63,19 +70,22 @@
   box-shadow: 0 0 0 3px rgb(220 38 38 / 0.2);
 }
 
+/* Hint and error share one reserved line, so a message never shifts the form. */
 .field__hint,
 .field__error {
-  min-height: 1.1em;
+  min-height: var(--leading-caption);
   margin: 0;
-  font-size: 0.74rem;
-  line-height: 1.35;
 }
 
 .field__hint {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .field__error {
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--danger);
   font-weight: 500;
 }
@@ -84,24 +94,31 @@
 .trip-form__places {
   position: relative;
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
 }
 
 .trip-form__swap {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: var(--space-1);
   z-index: 1;
-  width: 28px;
-  height: 28px;
-  margin-top: -16px;
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  margin-top: calc(var(--control-h-sm) / -2 - var(--space-2));
   border: 1px solid var(--border-strong);
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--surface);
-  font-size: 0.95rem;
+  padding: 0;
+  font-size: var(--text-sm);
   line-height: 1;
   color: var(--ink-muted);
+  box-shadow: var(--shadow-control);
   cursor: pointer;
+  transition:
+    color var(--motion),
+    border-color var(--motion);
 }
 
 .trip-form__swap:hover {
@@ -116,19 +133,20 @@
 }
 
 .trip-form__places .place-input input {
-  padding-right: 44px;
+  padding-right: calc(var(--control-h-sm) + var(--space-4));
 }
 
 .trip-form__row {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-  gap: 10px;
+  /* The date and time need the room: at 16px they clip in a narrower column. */
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+  gap: var(--space-3);
 }
 
 @media (max-width: 420px) {
   .trip-form__row {
     grid-template-columns: 1fr;
-    gap: 0;
+    gap: var(--space-2);
   }
 }
 
@@ -144,25 +162,26 @@
 .place-input__picked {
   position: absolute;
   top: 50%;
-  right: 44px;
-  width: 8px;
-  height: 8px;
-  margin-top: -4px;
-  border-radius: 50%;
+  right: calc(var(--control-h-sm) + var(--space-3));
+  width: var(--space-2);
+  height: var(--space-2);
+  margin-top: calc(var(--space-2) / -2);
+  border-radius: var(--radius-full);
   background: var(--risk-low);
 }
 
+/* Opens over the hint line, right under the input. */
 .place-input [role='listbox'] {
   position: absolute;
-  top: calc(100% - 1.3em);
+  top: calc(100% - var(--leading-caption));
   right: 0;
   left: 0;
   z-index: 10;
   margin: 0;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-tile);
   background: var(--surface);
-  padding: 4px;
+  padding: var(--space-1);
   list-style: none;
   box-shadow: 0 10px 30px rgb(15 23 42 / 0.16);
 }
@@ -172,9 +191,13 @@
 }
 
 .place-input [role='option'] {
-  border-radius: 6px;
-  padding: 8px 10px;
-  font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  min-height: var(--control-h);
+  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   cursor: pointer;
 }
 
@@ -183,34 +206,50 @@
   color: var(--accent);
 }
 
-/* segmented control (interval) */
-.segmented__options {
+/* segmented controls: checkpoint interval and display units */
+.segmented__options,
+.unit-switch {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 2px;
-  border-radius: 8px;
+  gap: var(--space-0-5);
+  border-radius: var(--radius-tile);
   background: var(--surface-muted);
-  padding: 3px;
+  padding: var(--space-1);
 }
 
-.segmented__options label {
-  border-radius: 6px;
-  padding: 7px 0;
-  font-size: 0.85rem;
+.segmented__options {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.segmented__options label,
+.unit-switch label {
+  display: grid;
+  place-items: center;
+  min-height: var(--control-h-sm);
+  border-radius: var(--radius-segment);
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
   text-align: center;
+  white-space: nowrap;
   color: var(--ink-muted);
   cursor: pointer;
   user-select: none;
+  transition:
+    background var(--motion),
+    color var(--motion);
 }
 
-.segmented__options label.is-active {
+.segmented__options label.is-active,
+.unit-switch label.is-active {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
 }
 
-.segmented__options label:has(input:focus-visible) {
+.segmented__options label:has(input:focus-visible),
+.unit-switch label:has(input:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -218,38 +257,53 @@
 .checkbox {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  margin: 2px 0 12px;
-  font-size: 0.85rem;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
   cursor: pointer;
 }
 
 .checkbox input {
-  width: 16px;
-  height: 16px;
-  margin: 2px 0 0;
+  flex: none;
+  width: var(--checkbox);
+  height: var(--checkbox);
+  margin: 0;
   accent-color: var(--accent);
 }
 
 .checkbox .field__hint {
   display: block;
+  margin-top: var(--space-0-5);
+  font-weight: 400;
 }
 
+/* buttons: one shape for every variant */
 .button {
-  min-height: 36px;
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-h);
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background: var(--surface);
-  padding: 8px 14px;
+  padding: 0 var(--space-4);
   font: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
   color: var(--ink);
+  box-shadow: var(--shadow-control);
   cursor: pointer;
+  transition:
+    background var(--motion),
+    border-color var(--motion);
 }
 
 .button--primary {
-  min-height: 42px;
+  min-height: var(--control-h-lg);
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;
@@ -259,68 +313,131 @@
   background: var(--accent-strong);
 }
 
+.button--secondary {
+  margin-top: var(--space-3);
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+}
+
+.button--secondary:hover {
+  background: var(--accent-soft);
+}
+
 .button[aria-busy='true'] {
   cursor: progress;
   opacity: 0.85;
 }
 
+/* "My location" and "On map", after a place label (design doc §12.2) */
+/* Actions sit right after the label: the far right is the swap button's. */
+.place-input__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.place-input__actions {
+  display: flex;
+  gap: var(--space-0-5);
+}
+
+.link-button {
+  display: inline-flex;
+  gap: var(--space-1);
+  align-items: center;
+  min-height: var(--control-h-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  padding: 0 var(--space-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
+  color: var(--accent);
+  cursor: pointer;
+  transition: background var(--motion);
+}
+
+.link-button:hover:not(:disabled),
+.link-button.is-active {
+  background: var(--accent-soft);
+}
+
+.link-button.is-active {
+  font-weight: 600;
+}
+
+.link-button:disabled {
+  color: var(--ink-muted);
+  cursor: progress;
+}
+
+.link-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 /* --- output ---------------------------------------------------------------------------- */
 
 .planner-output {
-  margin-top: 20px;
+  margin-top: var(--space-5);
   border-top: 1px solid var(--border);
-  padding-top: 18px;
+  padding-top: var(--space-5);
 }
 
 .results {
   display: grid;
-  gap: 14px;
+  gap: var(--space-4);
 }
 
 .trip-summary {
   margin: 0;
-  font-size: 0.82rem;
-  line-height: 1.5;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--ink-muted);
 }
 
 .trip-summary strong {
+  font-weight: 600;
   color: var(--ink);
 }
 
+/* Section label above a group. */
 .section-title {
-  margin: 0 0 8px;
-  padding: 0;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  margin: 0 0 var(--space-2);
+  padding: 0 0 0 var(--space-1);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: var(--leading-caption);
   text-align: left;
-  text-transform: uppercase;
   color: var(--ink-muted);
 }
 
 .empty-state {
-  font-size: 0.85rem;
-  line-height: 1.55;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--ink-muted);
 }
 
 .empty-state p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 
 .empty-state ul {
+  display: grid;
+  gap: var(--space-1);
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-5);
 }
 
 /* banners: recommendation verdicts and errors */
 .banner {
   border: 1px solid var(--tone-border);
-  border-left-width: 4px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--tone-bg);
-  padding: 12px 14px;
+  padding: var(--space-4);
 }
 
 .banner--clear {
@@ -345,46 +462,50 @@
 
 .banner__title {
   margin: 0;
-  font-size: 1rem;
-  line-height: 1.3;
+  font-size: var(--text-title-sm);
+  font-weight: 700;
+  line-height: var(--leading-title-sm);
+  letter-spacing: var(--tracking-heading);
 }
 
 .banner__reason {
-  margin: 4px 0 0;
-  font-size: 0.86rem;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
 }
 
 .banner__note {
-  margin: 6px 0 0;
-  font-size: 0.82rem;
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .banner .button {
-  margin-top: 10px;
+  margin-top: var(--space-3);
 }
 
 .notices {
   display: grid;
-  gap: 6px;
+  gap: var(--space-2);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .notice {
-  border-radius: 8px;
+  border-radius: var(--radius-tile);
   background: var(--surface-muted);
-  padding: 8px 10px;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   color: var(--ink-muted);
 }
 
 /* route cards */
 .route-cards {
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
   margin: 0;
   border: 0;
   padding: 0;
@@ -392,15 +513,15 @@
 
 .route-card {
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-card);
   background: var(--surface);
-  padding: 12px;
+  padding: var(--space-4);
   cursor: pointer;
   transition:
-    border-color 120ms,
-    box-shadow 120ms;
+    border-color var(--motion),
+    box-shadow var(--motion);
 }
 
 .route-card:hover {
@@ -419,7 +540,7 @@
 
 .route-card__head {
   display: flex;
-  gap: 10px;
+  gap: var(--space-3);
   align-items: flex-start;
 }
 
@@ -428,10 +549,11 @@
   flex: none;
   width: 28px;
   height: 28px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background: var(--ink);
-  font-size: 0.85rem;
+  font-size: var(--text-sm);
   font-weight: 700;
+  line-height: 1;
   place-items: center;
   color: #fff;
 }
@@ -442,14 +564,15 @@
 
 .route-card__title {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1-5);
   min-width: 0;
 }
 
 .route-card__via {
   overflow: hidden;
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
   font-weight: 600;
+  line-height: var(--leading-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -457,73 +580,81 @@
 .route-card__badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-1-5);
 }
 
+/* Badge: round, hairline border, 12 / 500. */
 .badge {
   display: inline-flex;
-  gap: 5px;
+  gap: var(--space-1-5);
   align-items: center;
-  border-radius: 999px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
   background: var(--surface-muted);
-  padding: 2px 8px;
-  font-size: 0.72rem;
-  font-weight: 600;
+  padding: var(--space-0-5) var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .badge--accent {
+  border-color: transparent;
   background: var(--accent-soft);
+  font-weight: 600;
   color: var(--accent);
 }
 
+/* Card label + value pairs. Values are 14 / 600, not 18: four must fit side by side. */
 .route-card__stats {
   display: grid;
   grid-template-columns: repeat(4, auto);
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 0;
 }
 
 .route-card__stats dt {
-  font-size: 0.68rem;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .route-card__stats dd {
-  margin: 2px 0 0;
-  font-size: 0.86rem;
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
   font-weight: 600;
+  line-height: var(--leading-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .route-card__foot {
   margin: 0;
-  font-size: 0.78rem;
-  line-height: 1.4;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .route-card__foot strong {
+  font-weight: 600;
   color: var(--ink);
 }
 
 .risk-dot {
   display: inline-block;
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  border-radius: var(--radius-full);
 }
 
 .risk-bar__track {
   display: flex;
-  gap: 2px;
-  height: 8px;
+  gap: var(--space-0-5);
+  height: var(--space-2);
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-muted);
 }
 
@@ -534,18 +665,19 @@
 .risk-bar__legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  margin: 6px 0 0;
+  gap: var(--space-1) var(--space-3);
+  margin: var(--space-2) 0 0;
   padding: 0;
   list-style: none;
-  font-size: 0.74rem;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   font-variant-numeric: tabular-nums;
   color: var(--ink-muted);
 }
 
 .risk-bar__legend li {
   display: inline-flex;
-  gap: 5px;
+  gap: var(--space-1-5);
   align-items: center;
 }
 
@@ -553,41 +685,44 @@
 .checkpoints {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
   font-variant-numeric: tabular-nums;
 }
 
 .checkpoints caption {
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 
 .checkpoints th {
   position: sticky;
-  top: -20px; /* the panel's padding: headers stick to the visible top */
+  top: calc(-1 * var(--space-5)); /* the panel's top padding: headers stick to the visible top */
   z-index: 1;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
-  padding: 6px 6px 6px 0;
-  font-size: 0.7rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+  font-size: var(--text-caption);
   font-weight: 600;
+  line-height: var(--leading-caption);
   text-align: left;
   color: var(--ink-muted);
 }
 
 .checkpoints td {
+  height: var(--row-min);
   border-bottom: 1px solid var(--border);
-  padding: 7px 6px 7px 0;
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
   vertical-align: top;
 }
 
 .checkpoints tbody tr {
   content-visibility: auto;
-  contain-intrinsic-size: auto 48px;
+  contain-intrinsic-size: auto var(--row-min);
 }
 
 .checkpoints td:first-child,
 .checkpoints th:first-child {
-  width: 44px;
+  width: 48px;
 }
 
 .checkpoints td:nth-child(2) {
@@ -600,23 +735,24 @@
 
 .checkpoints__detail {
   display: block;
-  margin-top: 2px;
-  font-size: 0.72rem;
-  line-height: 1.35;
+  margin-top: var(--space-0-5);
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .checkpoints__tag {
   display: block;
-  font-size: 0.65rem;
-  font-weight: 600;
-  text-transform: uppercase;
+  font-size: var(--text-caption);
+  font-weight: 500;
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
 .checkpoints__stop td {
   background: var(--surface-muted);
-  font-size: 0.76rem;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
   color: var(--ink-muted);
 }
 
@@ -635,10 +771,11 @@
 /* The mile number opens the checkpoint on the map. */
 .checkpoints__show {
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-control);
   background: none;
   padding: 0;
   font: inherit;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--accent);
   text-decoration: underline;
@@ -652,13 +789,17 @@
   outline-offset: 2px;
 }
 
+/* Status chip: 24 high, 12 / 600, the risk tint as its fill. */
 .risk-chip {
-  display: inline-block;
-  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--chip) 16%, white);
-  padding: 1px 8px;
-  font-size: 0.72rem;
-  font-weight: 700;
+  padding: 0 var(--space-2);
+  font-size: var(--text-caption);
+  font-weight: 600;
+  line-height: var(--leading-caption);
   white-space: nowrap;
   /* 55%: every level ≥ 5.1:1 on its tint (WCAG AA; Moderate failed at 70%). */
   color: color-mix(in srgb, var(--chip) 55%, black);
@@ -666,7 +807,7 @@
 
 /* loading skeleton */
 .skeleton {
-  border-radius: var(--radius);
+  border-radius: var(--radius-control);
   background: linear-gradient(
     90deg,
     var(--surface-muted) 25%,
@@ -678,11 +819,11 @@
 }
 
 .skeleton--banner {
-  height: 72px;
+  height: 80px;
 }
 
 .skeleton--card {
-  height: 150px;
+  height: 160px;
 }
 
 @keyframes shimmer {
@@ -697,93 +838,22 @@
   }
 }
 
-.button--secondary {
-  margin-top: 10px;
-  border: 1px solid var(--accent);
-  background: var(--surface);
-  color: var(--accent-strong);
-}
-
-.button--secondary:hover {
-  background: var(--accent-soft);
-}
-
-/* label row with "My location" / "On map" (design doc §12.2) */
-/* Actions sit right after the label: the far right is the swap button's. */
-.place-input__head {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-
-.place-input__actions {
-  display: flex;
-  gap: 4px;
-}
-
-.link-button {
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  padding: 2px 6px;
-  font: inherit;
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--accent);
-  cursor: pointer;
-}
-
-.link-button:hover:not(:disabled),
-.link-button.is-active {
-  background: var(--accent-soft);
-}
-
-.link-button:disabled {
-  color: var(--ink-muted);
-  cursor: progress;
-}
-
-.link-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 /* display units, in the panel header */
 .panel__header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
 }
 
 .unit-switch {
   display: flex;
   flex-shrink: 0;
-  gap: 2px;
   margin: 0;
   border: 0;
-  border-radius: 8px;
-  background: var(--surface-muted);
-  padding: 3px;
 }
 
 .unit-switch label {
-  border-radius: 6px;
-  padding: 4px 8px;
-  font-size: 0.78rem;
-  white-space: nowrap;
-  color: var(--ink-muted);
-  cursor: pointer;
-}
-
-.unit-switch label.is-active {
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.12);
-}
-
-.unit-switch label:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
 }

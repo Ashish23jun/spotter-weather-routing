@@ -1,40 +1,47 @@
 import type { PlanResponse } from '@spotter/api-client'
 
+import { useEffect, useRef } from 'react'
+
 import type { ApiError } from '../../lib/api'
-import { formatDayTime, timeZoneLabel } from '../../lib/format'
+import { reveal } from '../../lib/reveal'
 import { useUnits } from '../../lib/units'
 import { CheckpointTable } from './CheckpointTable'
 import { Notices, RecommendationBanner } from './RecommendationBanner'
 import { RouteCards } from './RouteCards'
+import { tripDetails } from './tripDetails'
 
 interface PlanResultsProps {
   plan: PlanResponse
   selectedId: string
   onSelect: (routeId: string) => void
   onWatchWeather?: () => void
+  /** Where the trip summary goes: first, or after the routes (the phone sheet leads with the verdict). */
+  summaryAt?: 'start' | 'end'
 }
 
-const RULES: Record<PlanResponse['driving_rules'], string> = {
-  US: 'US rest rules',
-  EU: 'EU rest rules',
-}
-
-export function PlanResults({ plan, selectedId, onSelect, onWatchWeather }: PlanResultsProps) {
+export function PlanResults({
+  plan,
+  selectedId,
+  onSelect,
+  onWatchWeather,
+  summaryAt = 'start',
+}: PlanResultsProps) {
   const units = useUnits()
   const selected = plan.routes.find((r) => r.id === selectedId) ?? plan.routes[0]
+  const summary = (
+    <p className="trip-summary">
+      <strong>{plan.origin.label}</strong> → <strong>{plan.destination.label}</strong>
+      <br />
+      {tripDetails(plan, units)}
+    </p>
+  )
   return (
     <div className="results">
-      <p className="trip-summary">
-        <strong>{plan.origin.label}</strong> → <strong>{plan.destination.label}</strong>
-        <br />
-        Leaving {formatDayTime(plan.departure)} with {units.weight(plan.load_lb)} · weather every{' '}
-        {units.distance(plan.interval_mi)} ·{' '}
-        {plan.apply_hos ? RULES[plan.driving_rules] : 'no rest breaks'} · times in{' '}
-        {timeZoneLabel(new Date(plan.departure))}
-      </p>
+      {summaryAt === 'start' && summary}
       <RecommendationBanner recommendation={plan.recommendation} onWatchWeather={onWatchWeather} />
       <Notices notices={plan.warnings} />
       <RouteCards plan={plan} selectedId={selected?.id ?? ''} onSelect={onSelect} />
+      {summaryAt === 'end' && summary}
       {selected && <CheckpointTable route={selected} loadLb={plan.load_lb} />}
     </div>
   )
@@ -53,8 +60,16 @@ const ERROR_TITLES: Record<string, string> = {
 
 /** Errors that don't belong to a form field. Field errors are shown on the field instead. */
 export function PlanError({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
+  const banner = useRef<HTMLElement>(null)
+  // On a phone the form fills the screen: bring the reason into view, not just announce it.
+  useEffect(() => reveal(banner.current), [])
   return (
-    <section className="banner banner--danger" role="alert" aria-labelledby="plan-error-title">
+    <section
+      ref={banner}
+      className="banner banner--danger"
+      role="alert"
+      aria-labelledby="plan-error-title"
+    >
       <h2 id="plan-error-title" className="banner__title">
         {ERROR_TITLES[error.code] ?? "Couldn't plan this trip"}
       </h2>

@@ -1,0 +1,222 @@
+/* Phones: two screens, the trip form and then the map with a pull-up sheet (design doc §12.2). */
+
+.app.is-phone {
+  display: block;
+  height: 100dvh;
+}
+
+.app.is-phone .map-area {
+  position: fixed;
+  inset: 0;
+  --sheet-peek: 168px; /* the verdict */
+  --phone-bar-h: 56px;
+  /* The full sheet stops under the top bar, so the way back stays in reach. */
+  --sheet-top: calc(var(--map-inset) + var(--phone-bar-h) + var(--space-2));
+}
+
+/* The form screen covers the map, which stays loaded behind it and keeps its size. */
+.app.is-phone .panel {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-right: 0;
+}
+
+.app.is-phone .panel[hidden] {
+  display: none;
+}
+
+/* "Plan routes" stays in reach of the thumb at the bottom of the form screen. */
+.app.is-phone .trip-form__submit {
+  position: sticky;
+  bottom: var(--space-3);
+  z-index: 2;
+  box-shadow:
+    0 0 0 var(--space-3) var(--surface),
+    0 calc(-1 * var(--space-3)) var(--space-6) var(--space-2) rgb(255 255 255 / 0.9);
+}
+
+/* Picking a place from the form: the hint sits at the bottom, clear of the style switcher. */
+.app.is-phone .map-pick {
+  top: auto;
+  bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+
+/* --- the map screen ---------------------------------------------------------------------- */
+
+.map-area.has-phone-bar {
+  --map-top: calc(var(--map-inset) + var(--phone-bar-h) + var(--space-2));
+}
+
+.map-area.has-phone-bar .maplibregl-ctrl-top-right {
+  top: calc(var(--map-top) - var(--map-inset));
+}
+
+.app.is-phone .map-area.has-phone-bar .maplibregl-ctrl-bottom-left,
+.app.is-phone .map-area.has-phone-bar .maplibregl-ctrl-bottom-right {
+  bottom: var(--timeline-space, var(--sheet-peek));
+}
+
+.app.is-phone .map-area.has-phone-bar.has-timeline {
+  --timeline-space: calc(var(--sheet-peek) + 124px);
+}
+
+.app.is-phone .map-area.has-phone-bar .timeline {
+  bottom: calc(var(--sheet-peek) + var(--space-2));
+}
+
+/* An open sheet covers the timeline: hide it (and keep it out of the tab order). */
+.map-area.sheet-open .timeline {
+  visibility: hidden;
+}
+
+.phone-bar {
+  position: absolute;
+  top: var(--map-inset);
+  right: var(--map-inset);
+  left: var(--map-inset);
+  z-index: 4;
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  min-height: var(--phone-bar-h);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.2);
+}
+
+.phone-bar__back {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-1-5);
+  align-items: center;
+  min-height: var(--control-h);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  line-height: var(--leading-sm);
+  color: var(--accent);
+  box-shadow: var(--shadow-control);
+  cursor: pointer;
+}
+
+.phone-bar__back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.phone-bar__text {
+  min-width: 0;
+}
+
+.phone-bar__title,
+.phone-bar__detail {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.phone-bar__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: var(--leading-sm);
+}
+
+.phone-bar__detail {
+  font-size: var(--text-caption);
+  line-height: var(--leading-caption);
+  color: var(--ink-muted);
+}
+
+/* --- the sheet --------------------------------------------------------------------------- */
+
+.sheet {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  height: var(--sheet-peek);
+  border-top: 1px solid var(--border);
+  border-radius: 26px 26px 0 0;
+  background: var(--surface);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -4px 16px rgb(15 23 42 / 0.12);
+  transition: height 280ms ease-out;
+}
+
+.sheet[data-snap='half'] {
+  height: 55%;
+}
+
+.sheet[data-snap='full'] {
+  height: calc(100% - var(--sheet-top));
+}
+
+.sheet[data-dragging] {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet {
+    transition: none;
+  }
+}
+
+.sheet__handle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 100%;
+  height: 28px;
+  border: 0;
+  border-radius: 26px 26px 0 0;
+  background: none;
+  padding: 0;
+  cursor: grab;
+  touch-action: none; /* the drag moves the sheet, not the page */
+}
+
+.sheet__handle:active {
+  cursor: grabbing;
+}
+
+.sheet__handle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.sheet__grip {
+  width: 36px;
+  height: 5px;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--ink-muted) 30%, transparent);
+}
+
+.sheet__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-5) var(--space-6);
+}
+
+/* The smallest height is a preview: drag or tap the handle for more. */
+.sheet[data-snap='peek'] .sheet__body {
+  overflow: hidden;
+}
+
+.sheet .checkpoints th {
+  top: 0;
+}

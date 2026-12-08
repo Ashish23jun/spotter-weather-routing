@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Phone layout as two screens: the trip form full screen with "Plan routes" pinned at the
+  bottom, then the map full screen with a top bar (trip and Edit) and a pull-up sheet holding
+  the verdict, route cards and checkpoint list (three heights; drag or tap the handle; Escape
+  shrinks it). The map opens only when a plan succeeds; the phone's back button returns to
+  the form with everything kept. Plans and picked checkpoints are framed clear of the overlays.
 - Worldwide trips, with places set the way ride-hailing apps do it:
   - Place search anywhere in the world, nearest to the user (or the map view) first
   - **My location** fills a field from the browser's location and names it; a "you are here"
@@ -104,6 +109,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Typography and layout follow one design scale, colours unchanged: Inter (self-hosted, four
+  weights), a six-step text scale with 14px as the workhorse and nothing under 12px but the
+  timeline ticks, 4px-based spacing, 16/12/8 px radii, 40px inputs with 16px text, 36–40px
+  buttons and 32px minimum targets. A lint check keeps text sizes and weights on the scale.
 - Trips are no longer limited to the contiguous US (decision D-11 revised in the design doc):
   `OUT_OF_SERVICE_AREA` is gone, and the heatmap accepts any corridor on the map.
 - The map opens on the whole world and frames the places as they are set.

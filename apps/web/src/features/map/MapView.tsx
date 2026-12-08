@@ -37,6 +37,26 @@ const PLACE_ZOOM = 9
 const NEARBY_MIN_ZOOM = 4
 /** Room for the style switcher (top) and the timeline (bottom) when fitting a plan. */
 const FIT_PADDING = { top: 72, bottom: 120, left: 56, right: 64 }
+/** At most this share of the map's height goes to insets, so a short screen still fits a plan. */
+const MAX_INSET_SHARE = 0.7
+
+/** Map space covered by overlays (the phone's top bar and sheet), in px. */
+export interface MapInsets {
+  top: number
+  bottom: number
+}
+
+/** Fit padding that keeps clear of overlays, scaled down on screens too short for all of it. */
+function fitPadding(map: MapRef | null, insets: MapInsets | undefined) {
+  if (!insets) return FIT_PADDING
+  const height = map?.getContainer().clientHeight ?? 0
+  const scale = Math.min(1, (height * MAX_INSET_SHARE) / (insets.top + insets.bottom || 1))
+  return {
+    ...FIT_PADDING,
+    top: Math.round(insets.top * scale),
+    bottom: Math.round(insets.bottom * scale),
+  }
+}
 
 interface MapViewProps {
   styleId: MapStyleId
@@ -44,6 +64,8 @@ interface MapViewProps {
   heatmap: { field: HeatmapField | null; visible: boolean }
   /** A pin was dragged to a new place (the workspace re-plans a shown trip). */
   onPlaceMoved?: (field: PlaceField, place: PlaceValue) => void
+  /** Overlays covering part of the map: plans and checkpoints are shown clear of them. */
+  insets?: MapInsets
 }
 
 const FIELD_NAMES: Record<PlaceField, string> = { origin: 'start', destination: 'destination' }
@@ -62,7 +84,7 @@ type Hover = { kind: 'checkpoint'; key: string } | { kind: 'route'; route: strin
 /** `unsupported`: no map at all (no WebGL). `basemap`: the style or its tiles failed to load. */
 type Failure = 'unsupported' | 'basemap' | null
 
-export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) {
+export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapViewProps) {
   const mapRef = useRef<MapRef>(null)
   const { selectedId, select, focus, setFocus } = useSelection()
   const draft = useTripDraft()
@@ -94,8 +116,15 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) 
   const hovered = hoverKey && hoverKey !== focusKey ? checkpoints.get(hoverKey) : undefined
 
   // A new plan: frame all its routes. (A map that loads after the plan does so in onLoad.)
+  // Insets are read when a plan arrives, not followed: the sheet moving must not move the map.
+  const insetsRef = useRef(insets)
   useEffect(() => {
-    if (geo) mapRef.current?.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 900 })
+    insetsRef.current = insets
+  }, [insets])
+  useEffect(() => {
+    const map = mapRef.current
+    if (geo)
+      map?.fitBounds(geo.bounds, { padding: fitPadding(map, insetsRef.current), duration: 900 })
   }, [geo])
 
   // Places set before there is a plan (typed, located, picked): show them, unless already in view.
@@ -117,7 +146,11 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) 
         duration: 900,
       })
     } else {
-      map.fitBounds(boundsOf(draftPoints), { padding: FIT_PADDING, duration: 900, maxZoom: 12 })
+      map.fitBounds(boundsOf(draftPoints), {
+        padding: fitPadding(map, insetsRef.current),
+        duration: 900,
+        maxZoom: 12,
+      })
     }
   }, [draftPoints, geo])
 
@@ -136,12 +169,17 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) 
     onPlaceMoved?.(field, place)
   }
 
-  // A checkpoint picked in the table: bring it into view if it is off screen.
+  // A checkpoint picked in the table: bring it into view if it is off screen or under an overlay.
   useEffect(() => {
     const map = mapRef.current
     if (!map || !focused) return
     const { lon, lat } = focused.checkpoint
-    if (!map.getBounds().contains([lon, lat])) map.easeTo({ center: [lon, lat], duration: 600 })
+    const { top = 0, bottom = 0 } = insetsRef.current ?? {}
+    const at = map.project([lon, lat])
+    const { clientWidth: width, clientHeight: height } = map.getContainer()
+    const clear = at.x >= 0 && at.x <= width && at.y >= top && at.y <= height - bottom
+    // `offset` centres it in the uncovered band between the overlays.
+    if (!clear) map.easeTo({ center: [lon, lat], offset: [0, (top - bottom) / 2], duration: 600 })
   }, [focused])
 
   function featureAt(event: MapLayerMouseEvent): Hover {
@@ -211,7 +249,8 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved }: MapViewProps) 
       }}
       onLoad={(e) => {
         const map = e.target
-        if (geo) map.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 0 })
+        if (geo)
+          map.fitBounds(geo.bounds, { padding: fitPadding(mapRef.current, insets), duration: 0 })
         // Allowed on an earlier visit: use it without asking again, and start the map there.
         void locationAlreadyAllowed()
           .then((allowed) => (allowed ? currentLocation() : null))

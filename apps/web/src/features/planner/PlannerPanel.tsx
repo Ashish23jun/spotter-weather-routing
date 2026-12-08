@@ -13,12 +13,21 @@ interface PlannerPanelProps {
   onRequest: (request: PlanRequest) => void
   /** Shows the heatmap and plays the next 48 hours (offered when no route is safe). */
   onWatchWeather?: () => void
+  /**
+   * `full`: the form, then the results (desktop). `form`: the form and what stops a plan
+   * (phones, where the results open on the map screen, design doc §12.2).
+   */
+  layout?: 'full' | 'form'
 }
 
 /** Left panel: the trip form, then the recommendation, route cards and checkpoint table. */
-export function PlannerPanel({ request, onRequest, onWatchWeather }: PlannerPanelProps) {
+export function PlannerPanel({
+  request,
+  onRequest,
+  onWatchWeather,
+  layout = 'full',
+}: PlannerPanelProps) {
   const plan = usePlan(request)
-  const { selectedId, select } = useSelection()
   const error = plan.error
   const fieldError = error && isTripField(error.field)
   const serverErrors: FieldErrors =
@@ -28,21 +37,49 @@ export function PlannerPanel({ request, onRequest, onWatchWeather }: PlannerPane
     <>
       <TripForm onSubmit={onRequest} busy={plan.isFetching} serverErrors={serverErrors} />
       <div className="planner-output" aria-live="polite" aria-busy={plan.isFetching}>
-        {plan.isFetching && <PlanSkeleton />}
-        {!plan.isFetching && error && !fieldError && (
-          <PlanError error={error} onRetry={() => void plan.refetch()} />
-        )}
-        {!plan.isFetching && plan.data && (
-          <PlanResults
-            plan={plan.data}
-            selectedId={selectedRoute(plan.data, selectedId)}
-            onSelect={select}
-            onWatchWeather={onWatchWeather}
-          />
+        {layout === 'full' ? (
+          <PlanOutput request={request} onWatchWeather={onWatchWeather} />
+        ) : (
+          !plan.isFetching &&
+          error &&
+          !fieldError && <PlanError error={error} onRetry={() => void plan.refetch()} />
         )}
         {!request && <EmptyState />}
       </div>
     </>
+  )
+}
+
+interface PlanOutputProps {
+  request: PlanRequest | null
+  onWatchWeather?: () => void
+  /** Also show errors about a field (on the phone's map screen the form isn't in view). */
+  fieldErrors?: boolean
+  summaryAt?: 'start' | 'end'
+}
+
+/** The plan in progress, its error, or its results. */
+export function PlanOutput({
+  request,
+  onWatchWeather,
+  fieldErrors = false,
+  summaryAt,
+}: PlanOutputProps) {
+  const plan = usePlan(request)
+  const { selectedId, select } = useSelection()
+  const error = plan.error
+  const showError = error && (fieldErrors || !isTripField(error.field))
+  if (plan.isFetching) return <PlanSkeleton />
+  if (showError) return <PlanError error={error} onRetry={() => void plan.refetch()} />
+  if (!plan.data) return null
+  return (
+    <PlanResults
+      plan={plan.data}
+      selectedId={selectedRoute(plan.data, selectedId)}
+      onSelect={select}
+      onWatchWeather={onWatchWeather}
+      summaryAt={summaryAt}
+    />
   )
 }
 

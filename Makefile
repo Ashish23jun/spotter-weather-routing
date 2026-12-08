@@ -9,7 +9,7 @@ MANAGE  := $(PY) python $(API_DIR)/manage.py
 
 .DEFAULT_GOAL := help
 .PHONY: help setup dev api web test test-api test-web lint lint-api lint-web types types-api \
-        types-web format client client-check build check clean
+        types-web format client client-check build build-web check clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -63,9 +63,10 @@ client-check: client ## Fail if the generated client is out of date
 	git diff --exit-code -- packages/api-client || \
 		(echo "API client is stale: run 'make client' and commit the result." && exit 1)
 
-build: ## Production build of the web app, pre-compressed (gzip + Brotli) for WhiteNoise
-	pnpm --filter web build
+build: build-web ## Production build of the web app, pre-compressed (gzip + Brotli) for WhiteNoise
 	$(PY) python -m whitenoise.compress --quiet apps/web/dist
+build-web: ## Production build of the web app only (no Python needed)
+	pnpm --filter web build
 
 check: lint types test ## Everything CI runs
 

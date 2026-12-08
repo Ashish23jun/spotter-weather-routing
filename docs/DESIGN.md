@@ -308,7 +308,7 @@ Routes are sorted by this key, smallest first:
 ### 6.7 Heatmap grid
 
 - **Corridor** = all points within `R = max(30 mi, 1.5 × step)` of any route.
-- **Lattice:** a global grid with step `s` from `{0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0}°`. We choose the smallest step that gives **≤ 500 nodes**. Nodes are never truncated to fit (that would blank part of the corridor); if even 2° is too fine, the request fails. Because nodes sit on a global lattice, a repeated search hits the cache.
+- **Lattice:** a global grid with step `s` from `{0.1, 0.2, 0.25, 0.5, 0.75, 1.0, 1.5, 2.0}°`. We choose the smallest step that gives **≤ `HEATMAP_MAX_NODES` (200) nodes**; the cap comes from the weather budget in §7.3. Nodes are never truncated to fit (that would blank part of the corridor); if even 2° is too fine, the request fails. Because nodes sit on a global lattice, a repeated search hits the cache.
 - **Hours:** departure rounded down to the hour, then `+0…+48 h` (49 values per node). Each value is the continuous index from §5.5, computed with the request's load.
 - **Building the grid:** sample each route every `d = min(R, s miles) / 2` and mark the lattice nodes within `R + d/2` of a sample. Every route point is within `d/2` of a sample, so no node within `R` of the route can be missed (no geometry library needed).
 
@@ -329,9 +329,20 @@ Routes are sorted by this key, smallest first:
 | Upstream calls per plan (cold) | ≤ 10 |
 | Frontend JS (gzipped, including MapLibre) | ≤ 450 KB |
 
+Measured against the live providers during M2 (cold caches, one laptop):
+
+| Trip | Router | `/plan` | `/heatmap` |
+|---|---|---|---|
+| Dallas → Houston, 240 mi, 10 mi interval | Valhalla | 2.0 s, 3 routes | 144 nodes, 0.6 s |
+| Chicago → Denver, 1,003 mi, 25 mi interval | OSRM | 8.1 s, 3 routes (≈ 2.5 s of it was the Photon timeout, §7.2) | 164 nodes, 0.7 s |
+
+Our own CPU time per plan is about 1 s; the rest is waiting on providers.
+
 ### 7.2 Reliability
-- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s). Requests are retried up to 2 times, with exponential backoff and jitter, on 429 and 5xx responses.
-- If Valhalla fails, routing falls back to OSRM. The response says which provider was used.
+- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter.
+- **429 fails fast.** The free tiers limit per minute, so retrying a few seconds later only burns more quota. A 429 is retried only when `Retry-After` is ≤ 2 s; otherwise the API answers at once with `503 UPSTREAM_RATE_LIMITED` and a `Retry-After` header (D-20).
+- **Routing:** the public Valhalla server rejects trips whose straight-line span exceeds 1,500 km (932 mi, error 154). Trips over 930 mi go straight to OSRM with a `NO_TRUCK_PROFILE` warning; if Valhalla fails or still refuses, routing falls back to OSRM with `PROVIDER_FALLBACK`. The response says which provider was used (`provider`, `truck_aware`) (D-17).
+- **Geocoding:** Photon (addresses and places) first, Open-Meteo geocoding (cities and towns) as fallback. A Photon failure skips it for 5 minutes (circuit breaker), so a dead primary costs one 2.5 s timeout per window instead of one per keystroke. The fallback never trips the breaker (D-19).
 - If weather is unavailable for any checkpoint, the plan **fails with `502 UPSTREAM_UNAVAILABLE`**. We never show a route as safe on partial data (D-8).
 - If the heatmap fails, the routes still display; the map shows a retry button.
 
@@ -342,8 +353,17 @@ Django's cache framework is used: an in-memory cache by default, or Redis when `
 | Item | Key | TTL |
 |---|---|---|
 | Geocode | normalized query | 24 h |
+| Geocode with no results | normalized query | 5 min (a miss may only mean the address-capable primary was down) |
 | Routes | rounded origin/destination + gross weight | 1 h |
+| Routes from the fallback router | same | 5 min (return to the truck router soon after an outage) |
 | Forecast | 0.05° cell + 6 h-aligned time window | 30 min |
+
+**Weather budget.** Open-Meteo's free tier counts **every location** in a request as one call: 600 per minute, 5,000 per hour, 10,000 per day. We confirmed the per-minute limit live (HTTP 429 after about 750 locations in a minute). So:
+
+- A plan may use at most `WEATHER_MAX_POINTS` (350) distinct forecast cells. A 1,000 mi trip at 25 mi spacing needs about 130; at 10 mi spacing, about 330. Past the cap the API returns `422 INTERVAL_TOO_FINE` on `interval_mi`, naming the next wider spacing, rather than failing halfway on a 429 (D-18).
+- The heatmap is capped at `HEATMAP_MAX_NODES` (200), so a typical plan plus its heatmap costs about 350 calls.
+- The frontend requests the heatmap only when the heatmap layer is opened, and every answer is cached.
+- `OPEN_METEO_API_KEY` switches to the commercial tier, which has no such limits.
 
 ### 7.4 Usability and accessibility
 - Risk is never shown by color alone: every risk color has a text label, and the legend is always visible.
@@ -371,6 +391,7 @@ Django's cache framework is used: an in-memory cache by default, or Redis when `
 ┌────────▼──────────── Django + DRF (one container) ───────────┐
 │ views (thin) → trips.service (orchestrator)                   │
 │                 ├─ geocoding.service ──► Photon               │
+│                 │                         └► Open-Meteo geo   │
 │                 ├─ routing.service ────► Valhalla (truck)     │
 │                 │                         └► OSRM (fallback)  │
 │                 ├─ weather.service ────► Open-Meteo (batched) │
@@ -394,7 +415,7 @@ Django's cache framework is used: an in-memory cache by default, or Redis when `
 
 The frontend sends `POST /api/heatmap` with the grid nodes from the plan response, the departure time and the load. The backend fetches hourly forecasts for those nodes (cached) and returns 49 index values per node.
 
-The endpoint is **stateless**: the client sends the nodes back, so no server-side session or shared cache is required. The server checks that every node lies on the lattice and that there are at most 500.
+The endpoint is **stateless**: the client sends the nodes back, so no server-side session or shared cache is required. The server checks that every node lies on the lattice, inside the service bounds, unique, and that there are at most `HEATMAP_MAX_NODES`.
 
 ### Technology choices
 
@@ -418,10 +439,11 @@ The endpoint is **stateless**: the client sends the nodes back, so no server-sid
 | Provider | Use | Key | Limits and policy | Mitigation |
 |---|---|---|---|---|
 | OpenFreeMap | Base map tiles and styles | No | Free, no stated limit | Style URL is configurable through an env var |
-| Valhalla (valhalla1.openstreetmap.de) | Truck routes and alternates | No | Fair use on a public demo server | Cache, ≤ 2 parallel requests, OSRM fallback, base URL configurable (can be self-hosted) |
-| OSRM (router.project-osrm.org) | Routing fallback | No | Demo server, ~1 request/second | Used only on fallback |
-| Open-Meteo | Hourly forecast | No | Free for non-commercial use, about 10k calls/day | Cell rounding, batching, 30 min cache. A commercial key is supported via an optional env var. |
-| Photon | Geocoding and autocomplete | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results filtered to the US |
+| Valhalla (valhalla1.openstreetmap.de) | Truck routes and alternates | No | Fair use on a public demo server; straight-line trip span ≤ 1,500 km (932 mi) | Cache, ≤ 2 parallel requests, OSRM for longer trips and on failure, base URL configurable (can be self-hosted without the cap) |
+| OSRM (router.project-osrm.org) | Long trips and routing fallback | No | Demo server, ~1 request/second | Used for trips over 930 mi and on fallback; car network, so the response is marked `truck_aware: false` |
+| Open-Meteo | Hourly forecast | No | Free for non-commercial use; each location counts as a call: 600/min, 5k/h, 10k/day | Cell rounding, batching, 30 min cache, per-plan budget (§7.3). A commercial key is supported via an optional env var. |
+| Photon | Geocoding and autocomplete | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results filtered to the contiguous US, 2.5 s timeout + circuit breaker |
+| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing state ("Springfield, IL") ranks that state first |
 
 All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider`, `Geocoder`). Swapping one in, for example HERE Truck Routing, is a single new file plus a setting.
 
@@ -435,10 +457,12 @@ All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider
 - Times are ISO-8601 UTC strings or unix seconds where noted.
 - The OpenAPI schema is served at `/api/v1/schema/`.
 
-### 10.1 `GET /api/v1/geocode?q=<text>`
+### 10.1 `GET /api/v1/geocode?q=<text>&limit=5`
+
+`q` is 2–200 characters; `limit` is 1–10 (default 5). Results are in the contiguous US only.
 
 ```json
-{ "results": [ { "label": "Dallas, Texas, US", "lat": 32.7763, "lon": -96.7969 } ] }
+{ "results": [ { "label": "Dallas, TX", "lat": 32.7763, "lon": -96.7969 } ] }
 ```
 
 ### 10.2 `POST /api/v1/plan`
@@ -463,7 +487,9 @@ Response (abbreviated):
   "origin":      { "label": "Chicago, Illinois, US", "lat": 41.8781, "lon": -87.6298 },
   "destination": { "label": "Denver, Colorado, US", "lat": 39.7392, "lon": -104.9903 },
   "departure": "2026-12-09T14:00:00Z",
+  "load_lb": 38000, "interval_mi": 25, "apply_hos": true,
   "provider": "valhalla",
+  "truck_aware": true,
   "routes": [
     {
       "id": "A",
@@ -483,6 +509,7 @@ Response (abbreviated):
           "weather": { "wind_mph": 18.4, "gust_mph": 29.0, "rain_in_hr": 0.00,
                        "snow_in_hr": 0.12, "temp_f": 27.1, "code": 71, "summary": "Slight snow" },
           "level": 0,
+          "dominant": "wind",
           "factors": [
             { "condition": "wind", "value": 18.4, "level": 0, "rule": "THRESHOLD" },
             { "condition": "snow", "value": 0.12, "level": 0, "rule": "THRESHOLD" }
@@ -504,13 +531,27 @@ Response (abbreviated):
   "recommendation": {
     "route_id": "A",
     "verdict": "CAUTION",
+    "criterion": "severe_mi",
     "reason": "0 Severe miles vs 42.5 on Route B",
-    "criteria": ["no_travel_mi", "severe_mi", "high_mi", "avg_risk", "total_seconds"]
+    "runner_up_id": "B", "winner_value": 0.0, "runner_up_value": 42.5,
+    "ranking": ["A", "B", "C"]
   },
   "heatmap_grid": { "step_deg": 0.25, "nodes": [[-87.75, 41.75], "..."] },
   "warnings": []
 }
 ```
+
+`criterion` is the first rule of §6.5 that separated the winner from the runner-up (`no_travel_mi`, `severe_mi`, `high_mi`, `avg_risk`, `total_seconds`, `distance_mi`), or `only_route` / `identical`. `heatmap_grid` is `null` (with a `HEATMAP_UNAVAILABLE` warning) only if the corridor cannot fit the node cap even at 2°.
+
+Warnings never block the plan:
+
+| Code | When |
+|---|---|
+| `OVERWEIGHT` | Load + tare exceeds 80,000 lb (an overweight permit is required) |
+| `NO_TRUCK_PROFILE` | Trip longer than the truck router supports; OSRM car network used |
+| `PROVIDER_FALLBACK` | Truck router failed; OSRM car network used |
+| `FEWER_ROUTES` | Fewer than 3 distinct routes exist |
+| `HEATMAP_UNAVAILABLE` | See above |
 
 ### 10.3 `POST /api/v1/heatmap`
 
@@ -519,14 +560,15 @@ Request: `{ "step_deg": 0.25, "nodes": [[lon, lat], …], "departure": "…", "l
 Response:
 
 ```json
-{ "start": 1765288800, "hours": 49, "values": [[0.12, 0.15, "… 49 values"], "… one row per node"] }
+{ "start": 1765288800, "hours": 49, "step_deg": 0.25, "nodes": [[-87.75, 41.75], "…"],
+  "values": [[0.12, 0.15, "… 49 values"], "… one row per node"] }
 ```
 
-Values are rounded to 2 decimals. 500 nodes × 49 values comes to about 25k numbers, roughly 60 KB gzipped.
+`nodes` echoes the validated nodes in the order of `values`. Values are rounded to 2 decimals. 200 nodes × 49 values is about 10k numbers (≈ 50 KB raw, a fraction of that gzipped; JSON responses are gzip-compressed).
 
 ### 10.4 Errors
 
-Every error uses the same shape:
+Every error uses the same shape (`Error` in the OpenAPI schema, so the client is typed for it); `VALIDATION_ERROR` adds a `fields` map with one message per bad field:
 
 ```json
 { "error": { "code": "LOCATION_NOT_FOUND", "message": "Couldn't find “Springfeld”.", "field": "destination" } }
@@ -540,9 +582,11 @@ Every error uses the same shape:
 | 422 | `SAME_LOCATION` | Origin and destination are within 1 mi of each other |
 | 422 | `NO_ROUTE` | No drivable route exists |
 | 422 | `TRIP_TOO_LONG` | Route is longer than 3,500 mi |
+| 422 | `INTERVAL_TOO_FINE` | The trip needs more forecast points than the weather budget allows at this spacing (§7.3); the message names a wider spacing |
 | 422 | `OUTSIDE_FORECAST_HORIZON` | Arrival (or departure + 48 h for the heatmap) falls after the end of the forecast |
 | 429 | `RATE_LIMITED` | Our rate limit was exceeded |
 | 502 | `UPSTREAM_UNAVAILABLE` | A provider failed after retries |
+| 503 | `UPSTREAM_RATE_LIMITED` | A provider's free-tier limit was hit; sent with `Retry-After` |
 | 504 | `UPSTREAM_TIMEOUT` | A provider timed out |
 
 ---
@@ -574,12 +618,12 @@ Every setting comes from environment variables, documented in `.env.example`:
 | Variable | Purpose |
 |---|---|
 | `DJANGO_SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` | Standard Django settings |
-| `VALHALLA_URL`, `OSRM_URL`, `OPEN_METEO_URL`, `PHOTON_URL` | Provider base URLs |
+| `VALHALLA_URL`, `OSRM_URL`, `OPEN_METEO_URL`, `PHOTON_URL`, `OPEN_METEO_GEOCODING_URL` | Provider base URLs |
 | `OPEN_METEO_API_KEY` | Optional, for commercial use |
 | `REDIS_URL` | Optional cache backend |
 | `TRUCK_TARE_LB` (35000), `TRUCK_MAX_MPH` (65) | Truck model assumptions |
-| `MAX_TRIP_MI` (3500), `HEATMAP_MAX_NODES` (500) | Limits |
-| `RATE_LIMIT_PLAN` | Plan endpoint rate limit |
+| `MAX_TRIP_MI` (3500), `HEATMAP_MAX_NODES` (200), `WEATHER_MAX_POINTS` (350) | Limits (the last two protect the weather budget, §7.3) |
+| `RATE_LIMIT_PLAN`, `RATE_LIMIT_HEATMAP`, `RATE_LIMIT_GEOCODE` | Our own per-IP rate limits |
 | `AI_BRIEFING_ENABLED`, `ANTHROPIC_API_KEY` | Optional, see §19 |
 
 ---
@@ -655,7 +699,11 @@ App
 | Interval not in {10, 25, 50} | `VALIDATION_ERROR` |
 | Route longer than 3,500 mi | `TRIP_TOO_LONG` |
 | Fewer than 3 distinct routes possible | Return what exists, with a warning |
-| Valhalla down | OSRM fallback (no weight-aware routing), with a warning |
+| Valhalla down | OSRM fallback (no weight-aware routing), with `PROVIDER_FALLBACK` |
+| Straight-line trip span > 930 mi | OSRM (the public Valhalla server's cap), with `NO_TRUCK_PROFILE` |
+| Too many forecast points for the interval (very long trip at 10 mi) | `INTERVAL_TOO_FINE`, naming the next wider spacing |
+| A provider's free-tier limit reached | `503 UPSTREAM_RATE_LIMITED` with `Retry-After`, at once |
+| Photon unreachable | Open-Meteo geocoding (cities and towns); Photon skipped for 5 min |
 | Any checkpoint missing weather | `502`. We never rank on partial data. |
 | Heatmap request fails | Routes still shown; retry button on the map |
 | Every route has No Travel miles | Verdict `NO_SAFE_ROUTE`, red banner: "Delay departure — use the slider to see when conditions clear" |
@@ -670,7 +718,7 @@ App
 
 - **No accounts and no stored user data.** Inputs are used only for the request and for an anonymous cache.
 - **Rate limiting** (DRF throttles, per IP): plan 20/min, heatmap 30/min, geocode 60/min.
-- **Strict validation** on every input, including bounded sizes (for example, heatmap nodes ≤ 500 and lattice-aligned).
+- **Strict validation** on every input, including bounded sizes (for example, heatmap nodes ≤ `HEATMAP_MAX_NODES`, lattice-aligned and inside the service bounds).
 - **Same-origin deployment:** CORS is enabled only for the local Vite dev server.
 - **Django security settings in production:** `DEBUG=False`, `SECURE_*` headers, HSTS behind the proxy, a strict `ALLOWED_HOSTS`, and a secret key from the environment.
 - **Upstream URLs come only from settings,** never from user input, so the server can't be made to call arbitrary URLs (SSRF).
@@ -805,7 +853,7 @@ spotter-weather-routing/
 |---|---|---|
 | M0 Foundation | Monorepo scaffold, tooling, CI, health endpoint, empty map page | CI green; `make dev` runs |
 | M1 Domain | `rules`, `recommend`, `eta` (HOS), `checkpoints`, `geo`, `heatmap` grid with full unit tests | Domain coverage ≥ 95% |
-| M2 Providers + `/plan` | Photon, Valhalla (+ alternates), OSRM fallback, Open-Meteo batching and cache, error mapping | Golden scenarios return correct JSON |
+| M2 Providers + `/plan` | Photon (+ Open-Meteo geocoding fallback), Valhalla (+ alternates), OSRM for long trips and fallback, Open-Meteo batching, cache and budget, error mapping, `/geocode` `/plan` `/heatmap` | Done: 322 tests, 97% coverage; live smoke runs in §7.1 |
 | M3 Planner UI | Form, autocomplete, route cards, recommendation banner, checkpoint table | Full flow works without the map |
 | M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | AC for FR-7 and FR-9 pass |
 | M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | 0 requests on slider move; smooth playback |
@@ -820,7 +868,8 @@ spotter-weather-routing/
 | Risk | Likelihood | Impact | Mitigation |
 |---|---|---|---|
 | Public Valhalla server slow or down during review | Medium | High | OSRM fallback; route cache; configurable URL (can self-host Valhalla in Docker) |
-| Open-Meteo daily limit reached during a demo | Low | High | Cell rounding, batching, caching; optional API key |
+| Open-Meteo per-minute limit reached during a demo (600 locations/min) | Medium | High | Cell rounding, batching, caching, per-plan budget, heatmap on demand, fast clear 503; optional API key |
+| Photon unreachable from the host | Medium | Low | Open-Meteo geocoding fallback with a circuit breaker; suggestions picked in the UI skip server-side geocoding |
 | Render cold start makes a bad first impression | High | Medium | Warm up before sharing; noted in the README |
 | Alternates too similar or odd-looking on short trips | Medium | Medium | Overlap and 1.5× time filters; snapping to major roads; honest warning when fewer than 3 |
 | Reviewer disagrees with an interpretation in §5 | Medium | Medium | Every interpretation is written down with its reason (§22); the thresholds are one constants module and easy to change |
@@ -848,6 +897,10 @@ spotter-weather-routing/
 | D-14 | Lower-bound-inclusive intervals; strict `>` only where the brief says so | Resolves the overlapping boundaries in the brief's table |
 | D-15 | Classify values after rounding to the displayed precision | What the user sees always matches the label |
 | D-16 | Apply the load rules as written, even though physics suggests the opposite | Fidelity to the brief; the discrepancy is documented as domain insight |
+| D-17 | Trips over 930 mi (straight line) use OSRM, flagged `truck_aware: false` | The public Valhalla server caps trips at 1,500 km; honest labelling beats a silent failure. Self-hosted Valhalla removes the cap via `VALHALLA_URL`. |
+| D-18 | Refuse plans over the weather budget with `INTERVAL_TOO_FINE` instead of coarsening silently | The user chose the spacing; changing it behind their back would misstate the analysis |
+| D-19 | Geocoding falls back to Open-Meteo, with a circuit breaker on Photon only | Photon was unreachable during development; the breaker turns a dead primary into one short delay per 5 minutes |
+| D-20 | A 429 without a short `Retry-After` fails at once with `503 UPSTREAM_RATE_LIMITED` | Per-minute quotas don't reset in seconds; retrying only spends more quota and delays the answer |
 
 ---
 

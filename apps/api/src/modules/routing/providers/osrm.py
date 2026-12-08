@@ -1,0 +1,74 @@
+"""OSRM ``driving`` profile (car network, no truck restrictions). Fallback and long trips."""
+
+from __future__ import annotations
+
+from itertools import pairwise
+from typing import Any
+
+from core.http import HttpClient, UpstreamRejectedError, UpstreamUnavailableError
+from modules.routing.types import NoRouteError, RawRoute
+from modules.shared.geo import LatLon, decode_polyline, haversine_mi
+
+_NO_ROUTE_CODES = frozenset({"NoRoute", "NoSegment", "NoMatch"})
+
+
+def main_roads(route: dict[str, Any], top: int = 2) -> str:
+    names: list[str] = []
+    for leg in route.get("legs", []):
+        for name in (leg.get("summary") or "").split(","):
+            name = name.strip()
+            if name and name not in names:
+                names.append(name)
+    return " / ".join(names[:top])
+
+
+def parse_route(route: dict[str, Any]) -> RawRoute:
+    points = decode_polyline(route["geometry"], precision=6)
+    durations: list[float] = []
+    for leg in route.get("legs", []):
+        durations.extend(float(d) for d in (leg.get("annotation") or {}).get("duration", []))
+    if len(durations) != len(points) - 1:
+        # Annotations missing or misaligned: spread the total time by distance instead.
+        lengths = [haversine_mi(a, b) for a, b in pairwise(points)]
+        total = sum(lengths) or 1.0
+        durations = [float(route["duration"]) * length / total for length in lengths]
+    return RawRoute(tuple(points), tuple(durations), main_roads(route), "osrm")
+
+
+class OsrmProvider:
+    name = "osrm"
+    truck_aware = False
+
+    def __init__(self, client: HttpClient) -> None:
+        self._client = client
+
+    def routes(
+        self,
+        origin: LatLon,
+        destination: LatLon,
+        *,
+        gross_weight_lb: float,  # OSRM has no vehicle weight
+        via: LatLon | None = None,
+        alternates: int = 0,
+    ) -> list[RawRoute]:
+        stops = [origin, *([via] if via else []), destination]
+        coords = ";".join(f"{p.lon:.6f},{p.lat:.6f}" for p in stops)
+        params = {
+            "overview": "full",
+            "geometries": "polyline6",
+            "annotations": "duration,distance",
+            "steps": "true",  # fills leg summaries with road names
+            "alternatives": str(alternates) if via is None and alternates else "false",
+        }
+        if via is not None:
+            params["continue_straight"] = "true"
+        try:
+            data = self._client.get_json(f"/route/v1/driving/{coords}", params)
+        except UpstreamRejectedError as exc:
+            body = exc.body if isinstance(exc.body, dict) else {}
+            if body.get("code") in _NO_ROUTE_CODES:
+                raise NoRouteError(body.get("message", "no route")) from exc
+            raise UpstreamUnavailableError("OSRM routing", str(body.get("code", ""))) from exc
+        if data.get("code") != "Ok" or not data.get("routes"):
+            raise NoRouteError(data.get("message", "no route"))
+        return [parse_route(route) for route in data["routes"]]

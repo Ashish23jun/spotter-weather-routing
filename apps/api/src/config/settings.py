@@ -27,6 +27,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.gzip.GZipMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "core.middleware.RequestContextMiddleware",
@@ -94,6 +95,8 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
+    # Used by both Factor.condition and Checkpoint.dominant: one shared TypeScript union.
+    "ENUM_NAME_OVERRIDES": {"ConditionEnum": "modules.trips.serializers.CONDITION_CHOICES"},
 }
 
 # --- CORS: only needed for the Vite dev server; production is same-origin ---
@@ -117,6 +120,9 @@ PROVIDERS = {
     "OPEN_METEO_URL": env_str("OPEN_METEO_URL", default="https://api.open-meteo.com"),
     "OPEN_METEO_API_KEY": env_str("OPEN_METEO_API_KEY", default=""),
     "PHOTON_URL": env_str("PHOTON_URL", default="https://photon.komoot.io"),
+    "OPEN_METEO_GEOCODING_URL": env_str(
+        "OPEN_METEO_GEOCODING_URL", default="https://geocoding-api.open-meteo.com"
+    ),
     "USER_AGENT": env_str(
         "UPSTREAM_USER_AGENT", default="weather-aware-truck-routing/1.0 (assessment demo)"
     ),
@@ -127,7 +133,9 @@ TRUCK = {
 }
 LIMITS = {
     "MAX_TRIP_MI": env_int("MAX_TRIP_MI", default=3_500),
-    "HEATMAP_MAX_NODES": env_int("HEATMAP_MAX_NODES", default=500),
+    # Open-Meteo's free tier counts every location as one call, 600 per minute (§7.3).
+    "HEATMAP_MAX_NODES": env_int("HEATMAP_MAX_NODES", default=200),
+    "WEATHER_MAX_POINTS": env_int("WEATHER_MAX_POINTS", default=350),
 }
 
 # --- Logging ---

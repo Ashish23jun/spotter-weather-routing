@@ -11,6 +11,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- M2 providers and endpoints:
+  - `GET /api/v1/geocode`, `POST /api/v1/plan`, `POST /api/v1/heatmap`, with typed request,
+    response and error schemas in the generated client (`PlanResponse`, `Route`, `ApiErrorBody`…)
+  - Routing: Valhalla truck profile with alternates; OSRM for trips beyond the public Valhalla
+    server's 932 mi cap (`NO_TRUCK_PROFILE`) and on failure (`PROVIDER_FALLBACK`); via-waypoint
+    top-up to three distinct routes
+  - Weather: Open-Meteo batched by 0.05° cell and 6-hour window, cached 30 min; a per-plan
+    weather budget (`INTERVAL_TOO_FINE`) that keeps requests under the free tier's 600/min
+  - Geocoding: Photon with an Open-Meteo geocoding fallback and a 5-minute circuit breaker
+  - One HTTP client for all providers: timeouts, retries with jitter, and 429s that fail fast as
+    `503 UPSTREAM_RATE_LIMITED` with `Retry-After`
+  - Gzip for API responses
+  - 84 new tests (322 in all, 97% coverage): end-to-end API tests for every documented error
+    code, with upstream failures covered at the HTTP-client and service level
 - M1 domain layer (pure functions, 99% test coverage):
   - `risk.rules`: thresholds, load rules, rounding-before-classification, continuous heatmap index
   - `risk.recommend`: route metrics, six-criterion ranking with No Travel as rule 0, reasons, verdicts

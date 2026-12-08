@@ -54,7 +54,11 @@ def _first_message(detail: Any) -> str:
 
 def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response | None:
     if isinstance(exc, ApiError):
-        return Response(_envelope(exc.code, exc.message, exc.field), status=exc.status_code)
+        response = Response(_envelope(exc.code, exc.message, exc.field), status=exc.status_code)
+        retry_after = getattr(exc, "retry_after_s", None)
+        if retry_after:
+            response["Retry-After"] = str(retry_after)
+        return response
 
     if isinstance(exc, ValidationError):
         detail = exc.detail
@@ -78,8 +82,8 @@ def api_exception_handler(exc: Exception, context: dict[str, Any]) -> Response |
             status=status.HTTP_429_TOO_MANY_REQUESTS,
         )
 
-    response = exception_handler(exc, context)
-    if response is not None and isinstance(exc, APIException):
+    fallback = exception_handler(exc, context)
+    if fallback is not None and isinstance(exc, APIException):
         code = str(exc.get_codes()).upper() if isinstance(exc.get_codes(), str) else "ERROR"
-        response.data = _envelope(code, _first_message(exc.detail))
-    return response
+        fallback.data = _envelope(code, _first_message(exc.detail))
+    return fallback

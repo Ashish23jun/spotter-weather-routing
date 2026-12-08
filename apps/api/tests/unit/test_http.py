@@ -1,0 +1,147 @@
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from core.http import (
+    HttpClient,
+    UpstreamRateLimitedError,
+    UpstreamRejectedError,
+    UpstreamTimeoutError,
+    UpstreamUnavailableError,
+)
+
+
+def make_client(
+    handler: Callable[[httpx.Request], httpx.Response], retries: int = 2
+) -> tuple[HttpClient, list[float]]:
+    sleeps: list[float] = []
+    client = HttpClient(
+        "TestProvider",
+        "https://example.test/",
+        timeout_s=1,
+        user_agent="test-agent",
+        retries=retries,
+        transport=httpx.MockTransport(handler),
+        sleep=sleeps.append,
+    )
+    return client, sleeps
+
+
+def test_returns_json_and_sends_user_agent() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"ok": True})
+
+    client, sleeps = make_client(handler)
+    assert client.get_json("/x", {"q": "a b"}) == {"ok": True}
+    assert seen[0].headers["User-Agent"] == "test-agent"
+    assert seen[0].url.params["q"] == "a b"
+    assert sleeps == []
+
+
+def test_post_json_body() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"echo": request.content.decode()})
+
+    client, _ = make_client(handler)
+    assert client.post_json("/r", {"a": 1}) == {"echo": '{"a":1}'}
+
+
+@pytest.mark.parametrize("status", [500, 502, 503, 504])
+def test_retries_retryable_status_then_succeeds(status: int) -> None:
+    calls = iter([httpx.Response(status), httpx.Response(200, json=[1])])
+    client, sleeps = make_client(lambda _r: next(calls))
+    assert client.get_json("/x") == [1]
+    assert len(sleeps) == 1
+
+
+def test_honours_short_retry_after() -> None:
+    calls = iter([httpx.Response(429, headers={"Retry-After": "1"}), httpx.Response(200, json={})])
+    client, sleeps = make_client(lambda _r: next(calls))
+    client.get_json("/x")
+    assert sleeps == [1.0]
+
+
+@pytest.mark.parametrize(
+    ("headers", "expected_wait"),
+    [({}, 60), ({"Retry-After": "120"}, 120), ({"Retry-After": "x"}, 60)],
+)
+def test_rate_limit_without_short_retry_after_fails_fast(
+    headers: dict[str, str], expected_wait: int
+) -> None:
+    # Free tiers limit per minute: retrying within seconds only burns more quota.
+    client, sleeps = make_client(lambda _r: httpx.Response(429, headers=headers))
+    with pytest.raises(UpstreamRateLimitedError) as info:
+        client.get_json("/x")
+    assert sleeps == []
+    assert info.value.code == "UPSTREAM_RATE_LIMITED"
+    assert info.value.status_code == 503
+    assert info.value.retry_after_s == expected_wait
+    assert isinstance(info.value, UpstreamUnavailableError)  # so routing/geocoding fallbacks apply
+
+
+def test_short_retry_after_429_that_persists_is_rate_limited() -> None:
+    client, sleeps = make_client(lambda _r: httpx.Response(429, headers={"Retry-After": "1"}))
+    with pytest.raises(UpstreamRateLimitedError):
+        client.get_json("/x")
+    assert sleeps == [1.0, 1.0]
+
+
+def test_gives_up_with_502_after_retries() -> None:
+    attempts: list[int] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        attempts.append(1)
+        return httpx.Response(503)
+
+    client, sleeps = make_client(handler, retries=2)
+    with pytest.raises(UpstreamUnavailableError) as info:
+        client.get_json("/x")
+    assert len(attempts) == 3
+    assert len(sleeps) == 2
+    assert info.value.code == "UPSTREAM_UNAVAILABLE"
+    assert info.value.status_code == 502
+    assert "TestProvider" in info.value.message
+
+
+def test_timeout_becomes_504() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    client, _ = make_client(handler, retries=1)
+    with pytest.raises(UpstreamTimeoutError) as info:
+        client.get_json("/x")
+    assert info.value.status_code == 504
+
+
+def test_connection_error_becomes_502() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    client, _ = make_client(handler, retries=0)
+    with pytest.raises(UpstreamUnavailableError):
+        client.get_json("/x")
+
+
+def test_client_error_is_not_retried_and_carries_body() -> None:
+    attempts: list[int] = []
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        attempts.append(1)
+        return httpx.Response(400, json={"error_code": 154})
+
+    client, _ = make_client(handler)
+    with pytest.raises(UpstreamRejectedError) as info:
+        client.get_json("/x")
+    assert len(attempts) == 1
+    assert info.value.status_code == 400
+    assert info.value.body == {"error_code": 154}
+
+
+def test_non_json_success_is_an_upstream_failure() -> None:
+    client, _ = make_client(lambda _r: httpx.Response(200, text="<html>"))
+    with pytest.raises(UpstreamUnavailableError, match="invalid JSON"):
+        client.get_json("/x")

@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/geocode/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Places in the contiguous US matching the query. */
+        get: operations["geocode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health/": {
         parameters: {
             query?: never;
@@ -21,12 +38,296 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/heatmap/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hourly risk index (0–48 h) for the grid nodes returned by /plan. */
+        post: operations["heatmap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/plan/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Three route options with weather risk along each, and a recommendation. */
+        post: operations["plan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Checkpoint: {
+            seq: number;
+            /** Format: double */
+            mile: number;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: date-time */
+            eta: string;
+            coverage_mi: number[];
+            weather: components["schemas"]["Weather"];
+            level: number;
+            dominant: components["schemas"]["ConditionEnum"];
+            factors: components["schemas"]["Factor"][];
+        };
+        /**
+         * @description * `wind` - wind
+         *     * `rain` - rain
+         *     * `snow` - snow
+         * @enum {string}
+         */
+        ConditionEnum: "wind" | "rain" | "snow";
+        /**
+         * @description * `no_travel_mi` - no_travel_mi
+         *     * `severe_mi` - severe_mi
+         *     * `high_mi` - high_mi
+         *     * `avg_risk` - avg_risk
+         *     * `total_seconds` - total_seconds
+         *     * `distance_mi` - distance_mi
+         *     * `only_route` - only_route
+         *     * `identical` - identical
+         * @enum {string}
+         */
+        CriterionEnum: "no_travel_mi" | "severe_mi" | "high_mi" | "avg_risk" | "total_seconds" | "distance_mi" | "only_route" | "identical";
+        Error: {
+            error: components["schemas"]["ErrorDetail"];
+        };
+        ErrorDetail: {
+            code: string;
+            message: string;
+            field?: string;
+            /** @description VALIDATION_ERROR only. */
+            fields?: {
+                [key: string]: string;
+            };
+        };
+        Factor: {
+            condition: components["schemas"]["ConditionEnum"];
+            /** Format: double */
+            value: number;
+            level: number;
+            rule: components["schemas"]["RuleEnum"];
+        };
+        GeocodeResponse: {
+            results: components["schemas"]["Place"][];
+        };
         Health: {
             status: string;
+        };
+        HeatmapGrid: {
+            /** Format: double */
+            step_deg: number;
+            nodes: number[][];
+        };
+        HeatmapRequest: {
+            step_deg: components["schemas"]["StepDegEnum"];
+            /** @description Grid nodes as [lon, lat], from plan.heatmap_grid. */
+            nodes: number[][];
+            /** Format: date-time */
+            departure: string;
+            /** Format: double */
+            load_lb: number;
+        };
+        HeatmapResponse: {
+            /** @description Unix seconds of hour 0. */
+            start: number;
+            hours: number;
+            /** Format: double */
+            step_deg: number;
+            nodes: number[][];
+            /** @description One row per node: the 0–4 risk index for each hour. */
+            values: number[][];
+        };
+        /**
+         * @description * `10` - 10
+         *     * `25` - 25
+         *     * `50` - 50
+         * @enum {integer}
+         */
+        IntervalMiEnum: 10 | 25 | 50;
+        MilesByLevel: {
+            /** Format: double */
+            low: number;
+            /** Format: double */
+            moderate: number;
+            /** Format: double */
+            high: number;
+            /** Format: double */
+            severe: number;
+            /** Format: double */
+            no_travel: number;
+        };
+        Notice: {
+            code: string;
+            message: string;
+        };
+        Place: {
+            label: string;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+        };
+        PlaceInputRequest: {
+            /** @default  */
+            text: string;
+            /** Format: double */
+            lat?: number;
+            /** Format: double */
+            lon?: number;
+        };
+        PlanRequest: {
+            origin: components["schemas"]["PlaceInputRequest"];
+            destination: components["schemas"]["PlaceInputRequest"];
+            /** Format: date-time */
+            departure: string;
+            /** Format: double */
+            load_lb: number;
+            /** @default 25 */
+            interval_mi: components["schemas"]["IntervalMiEnum"];
+            /** @default true */
+            apply_hos: boolean;
+        };
+        PlanResponse: {
+            origin: components["schemas"]["Place"];
+            destination: components["schemas"]["Place"];
+            /** Format: date-time */
+            departure: string;
+            /** Format: double */
+            load_lb: number;
+            interval_mi: number;
+            apply_hos: boolean;
+            provider: string;
+            truck_aware: boolean;
+            routes: components["schemas"]["Route"][];
+            recommendation: components["schemas"]["Recommendation"];
+            heatmap_grid: components["schemas"]["HeatmapGrid"] | null;
+            warnings: components["schemas"]["Notice"][];
+        };
+        Recommendation: {
+            route_id: string;
+            verdict: components["schemas"]["VerdictEnum"];
+            criterion: components["schemas"]["CriterionEnum"];
+            reason: string;
+            runner_up_id: string | null;
+            /** Format: double */
+            winner_value: number | null;
+            /** Format: double */
+            runner_up_value: number | null;
+            ranking: string[];
+        };
+        RiskSegment: {
+            level: number;
+            coords: number[][];
+        };
+        Route: {
+            id: string;
+            via: string;
+            /** Format: double */
+            distance_mi: number;
+            drive_seconds: number;
+            total_seconds: number;
+            /** Format: date-time */
+            arrival: string;
+            /** @description Simplified route line as [lon, lat]. */
+            geometry: number[][];
+            /** @description Seconds after departure at each vertex. */
+            vertex_offsets_s: number[];
+            risk_segments: components["schemas"]["RiskSegment"][];
+            checkpoints: components["schemas"]["Checkpoint"][];
+            stops: components["schemas"]["Stop"][];
+            metrics: components["schemas"]["RouteMetrics"];
+            rank: number;
+            recommended: boolean;
+        };
+        RouteMetrics: {
+            miles_by_level: components["schemas"]["MilesByLevel"];
+            /** Format: double */
+            avg_risk: number;
+            max_level: number;
+            worst_checkpoint_seq: number;
+        };
+        /**
+         * @description * `THRESHOLD` - THRESHOLD
+         *     * `LOAD_WIND_45_54_OVER_30000_LB` - LOAD_WIND_45_54_OVER_30000_LB
+         *     * `LOAD_WIND_35_44_OVER_40000_LB` - LOAD_WIND_35_44_OVER_40000_LB
+         * @enum {string}
+         */
+        RuleEnum: "THRESHOLD" | "LOAD_WIND_45_54_OVER_30000_LB" | "LOAD_WIND_35_44_OVER_40000_LB";
+        /**
+         * @description * `0.1` - 0.1
+         *     * `0.2` - 0.2
+         *     * `0.25` - 0.25
+         *     * `0.5` - 0.5
+         *     * `0.75` - 0.75
+         *     * `1.0` - 1.0
+         *     * `1.5` - 1.5
+         *     * `2.0` - 2.0
+         * @enum {number}
+         */
+        StepDegEnum: 0.1 | 0.2 | 0.25 | 0.5 | 0.75 | 1 | 1.5 | 2;
+        Stop: {
+            type: components["schemas"]["TypeEnum"];
+            /** Format: double */
+            mile: number;
+            /** Format: double */
+            lat: number;
+            /** Format: double */
+            lon: number;
+            /** Format: date-time */
+            start: string;
+            /** Format: date-time */
+            end: string;
+        };
+        /**
+         * @description * `break` - break
+         *     * `rest` - rest
+         * @enum {string}
+         */
+        TypeEnum: "break" | "rest";
+        /**
+         * @description * `CLEAR` - CLEAR
+         *     * `CAUTION` - CAUTION
+         *     * `SEVERE` - SEVERE
+         *     * `NO_SAFE_ROUTE` - NO_SAFE_ROUTE
+         * @enum {string}
+         */
+        VerdictEnum: "CLEAR" | "CAUTION" | "SEVERE" | "NO_SAFE_ROUTE";
+        Weather: {
+            /** Format: double */
+            wind_mph: number;
+            /** Format: double */
+            gust_mph: number;
+            /** Format: double */
+            rain_in_hr: number;
+            /** Format: double */
+            snow_in_hr: number;
+            /** Format: double */
+            temp_f: number;
+            code: number;
+            summary: string;
         };
     };
     responses: never;
@@ -37,6 +338,68 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    geocode: {
+        parameters: {
+            query: {
+                limit?: number;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeocodeResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     health: {
         parameters: {
             query?: never;
@@ -52,6 +415,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    heatmap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeatmapRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeatmapResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
         };

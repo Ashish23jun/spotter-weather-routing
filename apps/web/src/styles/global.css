@@ -10,10 +10,15 @@
   --surface: #ffffff;
   --surface-muted: #f1f5f9;
   --border: #e2e8f0;
+  --border-strong: #cbd5e1;
   --accent: #0e4f5c;
+  --accent-strong: #0a3c46;
+  --accent-soft: #e6f2f4;
+  --focus-ring: rgb(14 79 92 / 0.25);
+  --danger: #b91c1c;
 
   --radius: 10px;
-  --panel-width: 400px;
+  --panel-width: 420px;
   font-family:
     Inter,
     system-ui,
@@ -117,6 +122,24 @@ body,
 @media (max-width: 800px) {
   .app {
     grid-template-columns: 1fr;
-    grid-template-rows: auto 60vh;
+    grid-template-rows: 45vh auto;
+    height: auto;
+  }
+
+  /* Map stays in view while the planner scrolls underneath it. */
+  .map-area {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    order: -1;
+  }
+
+  .panel {
+    overflow: visible;
+    border-right: 0;
+  }
+
+  .checkpoints th {
+    position: static;
   }
 }

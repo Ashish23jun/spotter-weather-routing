@@ -443,7 +443,7 @@ The endpoint is **stateless**: the client sends the nodes back, so no server-sid
 | OSRM (router.project-osrm.org) | Long trips and routing fallback | No | Demo server, ~1 request/second | Used for trips over 930 mi and on fallback; car network, so the response is marked `truck_aware: false` |
 | Open-Meteo | Hourly forecast | No | Free for non-commercial use; each location counts as a call: 600/min, 5k/h, 10k/day | Cell rounding, batching, 30 min cache, per-plan budget (§7.3). A commercial key is supported via an optional env var. |
 | Photon | Geocoding and autocomplete | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results filtered to the contiguous US, 2.5 s timeout + circuit breaker |
-| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing state ("Springfield, IL") ranks that state first |
+| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing state ("Springfield, IL") ranks that state first; matches on alternate names are dropped when real name matches exist |
 
 All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider`, `Geocoder`). Swapping one in, for example HERE Truck Routing, is a single new file plus a setting.
 
@@ -635,10 +635,10 @@ Every setting comes from environment variables, documented in `.env.example`:
 ```
 App
 ├─ PlannerPanel (left sidebar)
-│   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete), DateTimeInput, LoadInput, IntervalToggle
-│   ├─ RecommendationBanner (verdict + reason)
-│   ├─ RouteCardList ── RouteCard ×3 (metrics, stacked risk bar)
-│   └─ CheckpointTable (selected route; virtualized when > 200 rows)
+│   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete), departure, load, interval, HOS toggle
+│   ├─ RecommendationBanner (verdict + reason) and Notices (API warnings)
+│   ├─ RouteCards ── RouteCard ×3 (radio group: metrics, RiskBar, worst checkpoint)
+│   └─ CheckpointTable (selected route; checkpoints and HOS stops in driving order)
 └─ MapPanel
     ├─ MapView (react-map-gl/maplibre)
     │   ├─ RoutesLayer (inactive routes: thin grey; selected: risk-colored segments + casing)
@@ -653,7 +653,10 @@ App
 
 ### 12.2 State
 
-- **Server state:** TanStack Query (`usePlan`, `useHeatmap`, `useGeocode`) handles caching, cancellation (aborting a stale plan when the user changes the interval) and retries.
+- **Server state:** TanStack Query (`usePlan`, `useHeatmap`, `useGeocode`) handles caching and cancellation. The plan query is keyed by the whole request: submitting a changed request aborts the one in flight (the latest wins), and submitting the same request again joins it instead of sending a duplicate. Plans are never retried automatically (most errors are about the input, and a rate limit only gets worse); transient failures show a **Try again** button.
+- **Geocoding:** 300 ms debounce, at least 3 characters, cached for an hour per query; the previous suggestions stay visible while the next ones load.
+- **Errors:** the API's `field` puts an error on its input (for example `LOCATION_NOT_FOUND` on the destination); editing that input clears it. Other errors show in a banner. The form checks the same rules as the API before sending (§13).
+- **Selection:** a new plan selects its recommended route; the user's pick is kept only while it exists in the current plan.
 - **UI state:** a small React context for `selectedRouteId`, `sliderHours` and `mapStyle`. `sliderHours` lives in a ref plus a requestAnimationFrame loop, so playback doesn't re-render the React tree every frame.
 
 ### 12.3 Map performance techniques
@@ -668,7 +671,19 @@ App
 6. **Re-hydrating after a style switch:** on `style.load`, overlays are re-added from data already in memory (no refetch). Slider and selection state are preserved.
 7. **Heatmap loads separately:** routes appear as soon as `/plan` returns, and the heatmap fades in when `/heatmap` resolves.
 
-### 12.4 Visual language
+### 12.4 Long tables
+
+The checkpoint table is not virtualized. The weather budget (§7.3) caps a route at a few hundred rows, and each row uses `content-visibility: auto`, so the browser skips layout and paint for rows that are off screen. That keeps native table semantics, find-in-page and screen-reader navigation, which a windowed list would break.
+
+### 12.5 Accessibility
+
+- Place inputs follow the WAI-ARIA combobox pattern (arrow keys, Enter, Escape, `aria-activedescendant`).
+- Route cards and the interval and style controls are native radio groups, so they work with the keyboard and announce their state.
+- The risk bar has a text equivalent ("Miles by risk: Low 1,011 mi, Moderate 50 mi"). Risk is always shown as a label, never by colour alone.
+- Results are in a polite live region; field errors use `role="alert"` and `aria-invalid`, and focus moves to the first invalid field.
+- The layout stacks on narrow screens, with the map kept in view above the planner.
+
+### 12.6 Visual language
 
 | Level | Color | Notes |
 |---|---|---|
@@ -710,7 +725,7 @@ App
 | Weather value exactly on a boundary | Per §5.2. Covered by tests. |
 | Trip crosses time zones | All times in UTC internally; displayed in the browser's time zone with its abbreviation |
 | User changes the interval mid-request | The previous request is aborted and the latest wins |
-| Double-click on "Plan" | Button disabled while a request is in flight |
+| Double-click on "Plan" | The identical request joins the one in flight; nothing is sent twice |
 
 ---
 
@@ -854,7 +869,7 @@ spotter-weather-routing/
 | M0 Foundation | Monorepo scaffold, tooling, CI, health endpoint, empty map page | CI green; `make dev` runs |
 | M1 Domain | `rules`, `recommend`, `eta` (HOS), `checkpoints`, `geo`, `heatmap` grid with full unit tests | Domain coverage ≥ 95% |
 | M2 Providers + `/plan` | Photon (+ Open-Meteo geocoding fallback), Valhalla (+ alternates), OSRM for long trips and fallback, Open-Meteo batching, cache and budget, error mapping, `/geocode` `/plan` `/heatmap` | Done: 322 tests, 97% coverage; live smoke runs in §7.1 |
-| M3 Planner UI | Form, autocomplete, route cards, recommendation banner, checkpoint table | Full flow works without the map |
+| M3 Planner UI | Form, autocomplete, route cards, recommendation banner, checkpoint table | Done: full flow checked live against the real providers; 40 web tests |
 | M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | AC for FR-7 and FR-9 pass |
 | M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | 0 requests on slider move; smooth playback |
 | M6 Hardening | Edge cases (§13), accessibility pass, loading and error states, performance budgets checked | §7.1 budgets met |

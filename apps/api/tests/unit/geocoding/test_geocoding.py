@@ -54,6 +54,22 @@ def test_open_meteo_splits_a_trailing_state(query: str, expected: tuple[str, str
     assert open_meteo.split_state(query) == expected
 
 
+def _om(name: str, state: str = "Illinois") -> dict[str, object]:
+    return {"name": name, "admin1": state, "country_code": "US", "latitude": 1.0, "longitude": 2.0}
+
+
+def test_open_meteo_drops_alternate_name_matches_when_real_ones_exist() -> None:
+    payload = {"results": [_om("Chicago"), _om("Willard", "Ohio"), _om("New Chicago", "Indiana")]}
+    places = open_meteo.parse(payload, limit=5, wanted_state=None, name="chicago")
+    assert [p.label for p in places] == ["Chicago, IL", "New Chicago, IN"]
+
+
+def test_open_meteo_keeps_fuzzy_matches_for_misspellings() -> None:
+    payload = {"results": [_om("Chicago")]}
+    places = open_meteo.parse(payload, limit=5, wanted_state=None, name="Chicgo")
+    assert [p.label for p in places] == ["Chicago, IL"]
+
+
 def test_open_meteo_prefers_the_requested_state() -> None:
     def result(state: str) -> dict[str, object]:
         return {"name": "Springfield", "admin1": state, "country_code": "US",

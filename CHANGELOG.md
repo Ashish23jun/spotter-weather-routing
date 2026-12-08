@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- M3 planner UI:
+  - Trip form with place autocomplete (WAI-ARIA combobox, debounced, keyboard picking),
+    departure, load, checkpoint spacing and rest-break toggle; the API's rules checked before
+    sending, and server errors shown on the field they are about
+  - Recommendation banner per verdict, API warnings, route cards as a radio group (distance,
+    driving and total time, arrival, stacked miles-by-risk bar, worst checkpoint explained)
+  - Checkpoint table for the selected route with HOS stops in driving order and the rule
+    behind each risk level ("Wind 38.0 mph with a 42,000 lb load → Severe (load rule)")
+  - Latest request wins (stale plans aborted), identical requests deduplicated, retry only for
+    transient errors; stacked layout on phones
+  - 36 new web tests (40 in all)
+- Geocoding fallback drops alternate-name matches ("Chicago" no longer suggests "Willard, OH").
 - M2 providers and endpoints:
   - `GET /api/v1/geocode`, `POST /api/v1/plan`, `POST /api/v1/heatmap`, with typed request,
     response and error schemas in the generated client (`PlanResponse`, `Route`, `ApiErrorBody`…)

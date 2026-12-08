@@ -19,12 +19,21 @@ def split_state(query: str) -> tuple[str, str | None]:
     return query.strip(), None
 
 
-def parse(payload: dict[str, Any], limit: int, wanted_state: str | None) -> list[Place]:
+def parse(
+    payload: dict[str, Any], limit: int, wanted_state: str | None, name: str = ""
+) -> list[Place]:
     results = [
         r
         for r in payload.get("results", []) or []
         if r.get("country_code") == "US" and is_contiguous_state(r.get("admin1"))
     ]
+    # The API also matches alternate names, so "Chicago" returns towns like "Willard, OH".
+    # When some results contain the typed name, keep only those; otherwise keep the fuzzy
+    # matches (they are the best guess for a misspelling).
+    wanted = name.strip().casefold()
+    named = [r for r in results if wanted and wanted in str(r.get("name", "")).casefold()]
+    if named:
+        results = named
     if wanted_state:
         results.sort(key=lambda r: r.get("admin1") != wanted_state)  # stable: keeps rank order
     places = []
@@ -48,4 +57,4 @@ class OpenMeteoGeocoder:
             "/v1/search",
             {"name": name, "count": max(limit * 3, 10), "language": "en", "countryCode": "US"},
         )
-        return parse(payload, limit, state)
+        return parse(payload, limit, state, name)

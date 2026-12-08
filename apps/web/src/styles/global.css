@@ -143,3 +143,70 @@ body,
     position: static;
   }
 }
+
+/* Map states that must render even when the map's own code (and CSS) didn't load. */
+.map-fallback {
+  display: grid;
+  place-content: center;
+  gap: 12px;
+  height: 100%;
+  background: var(--surface-muted);
+  padding: 24px;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.map-fallback p {
+  max-width: 28rem;
+  margin: 0;
+}
+
+.map-fallback strong {
+  color: var(--ink);
+}
+
+.map-fallback .button {
+  justify-self: center;
+}
+
+.map-status,
+.map-notice {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  z-index: 3;
+  transform: translateX(-50%);
+  border-radius: 999px;
+  box-shadow: 0 2px 10px rgb(15 23 42 / 0.22);
+  font-size: 0.82rem;
+}
+
+.map-status {
+  background: var(--ink);
+  padding: 6px 14px;
+  color: #fff;
+  pointer-events: none;
+}
+
+.map-notice {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  border-radius: var(--radius);
+  background: #fef2f2;
+  padding: 8px 12px;
+  color: var(--ink);
+}
+
+.map-notice button {
+  flex: none;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: var(--accent);
+  cursor: pointer;
+}

@@ -37,10 +37,19 @@ interface MapViewProps {
 
 type Hover = { kind: 'checkpoint'; key: string } | { kind: 'route'; route: string } | null
 
+/** `unsupported`: no map at all (no WebGL). `basemap`: the style or its tiles failed to load. */
+type Failure = 'unsupported' | 'basemap' | null
+
 export function MapView({ styleId, plan, heatmap }: MapViewProps) {
   const mapRef = useRef<MapRef>(null)
   const { selectedId, select, focus, setFocus } = useSelection()
   const [hover, setHover] = useState<Hover>(null)
+  const [failure, setFailure] = useState<Failure>(null)
+  // Bumped by "Try again": a new key builds a new map.
+  const [attempt, setAttempt] = useState(0)
+  // The last style that finished rendering. Errors while the selected style hasn't yet mean
+  // the base map is missing; later ones are single tiles MapLibre fetches again on the next move.
+  const renderedStyle = useRef<MapStyleId | null>(null)
 
   const geo = useMemo(() => (plan ? planGeoJson(plan) : null), [plan])
   const checkpoints = useMemo(() => {
@@ -58,7 +67,7 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
   const hoverKey = hover?.kind === 'checkpoint' ? hover.key : null
   const hovered = hoverKey && hoverKey !== focusKey ? checkpoints.get(hoverKey) : undefined
 
-  // A new plan: frame all its routes.
+  // A new plan: frame all its routes. (A map that loads after the plan does so in onLoad.)
   useEffect(() => {
     if (geo) mapRef.current?.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 900 })
   }, [geo])
@@ -93,8 +102,19 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
     }
   }
 
+  if (failure === 'unsupported')
+    return (
+      <div className="map-fallback" role="alert">
+        <p>
+          <strong>This browser can't show the map</strong> (WebGL is unavailable or turned off). The
+          recommendation, routes and checkpoints are all in the planner.
+        </p>
+      </div>
+    )
+
   return (
     <Map
+      key={attempt}
       ref={mapRef}
       initialViewState={INITIAL_VIEW}
       mapStyle={mapStyleUrl(styleId)}
@@ -111,6 +131,21 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
       }}
       onMouseLeave={() => setHover(null)}
       onClick={onClick}
+      // Idle: everything for the current style has rendered. (A style switch is applied as a
+      // diff, which fires no `style.load`, so that event can't be used here.)
+      onIdle={() => {
+        renderedStyle.current = styleId
+      }}
+      onLoad={(e) => {
+        if (geo) e.target.fitBounds(geo.bounds, { padding: FIT_PADDING, duration: 0 })
+      }}
+      onError={(e) => {
+        const url = (e.error as { url?: unknown } | undefined)?.url
+        if (!e.target)
+          setFailure('unsupported') // the map could not be created at all
+        else if (renderedStyle.current !== styleId || url === mapStyleUrl(styleId))
+          setFailure('basemap')
+      }}
     >
       <NavigationControl position="top-right" showCompass={false} />
       <ScaleControl position="bottom-right" unit="imperial" />
@@ -138,6 +173,20 @@ export function MapView({ styleId, plan, heatmap }: MapViewProps) {
           )}
           {hovered && <CheckpointTooltip checkpoint={hovered.checkpoint} />}
         </>
+      )}
+      {failure === 'basemap' && (
+        <div className="map-notice" role="alert">
+          <span>The base map couldn't load. Check your connection; the planner still works.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setFailure(null)
+              setAttempt((a) => a + 1)
+            }}
+          >
+            Try again
+          </button>
+        </div>
       )}
       {geo && <Legend heatmap={heatmap.visible && heatmap.field !== null} />}
     </Map>

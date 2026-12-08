@@ -167,6 +167,11 @@
 }
 
 @media (max-width: 800px) {
+  /* The legend moves to the top on phones (map.css). */
+  .map-area.has-timeline .map-legend {
+    bottom: auto;
+  }
+
   .timeline {
     right: 8px;
     bottom: 8px;

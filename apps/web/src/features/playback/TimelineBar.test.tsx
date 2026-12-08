@@ -2,6 +2,7 @@ import type { Route } from '@spotter/api-client'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
+import { axeViolations } from '../../test/axe'
 import { planFixture } from '../../test/fixtures'
 import { PlaybackProvider } from './PlaybackProvider'
 import { type HeatmapStatus, TimelineBar } from './TimelineBar'
@@ -10,7 +11,7 @@ function renderBar(status: HeatmapStatus = 'off', error?: string) {
   const plan = planFixture()
   const onToggle = vi.fn<() => void>()
   const onRetry = vi.fn<() => void>()
-  render(
+  const view = render(
     <PlaybackProvider>
       <TimelineBar
         plan={plan}
@@ -19,7 +20,7 @@ function renderBar(status: HeatmapStatus = 'off', error?: string) {
       />
     </PlaybackProvider>,
   )
-  return { onToggle, onRetry }
+  return { onToggle, onRetry, container: view.container }
 }
 
 describe('TimelineBar', () => {
@@ -39,6 +40,22 @@ describe('TimelineBar', () => {
 
     fireEvent.change(slider, { target: { value: '48' } })
     expect(screen.getByText(/Truck A has arrived/)).toBeInTheDocument()
+  })
+
+  it('jumps 3 hours with Page Up and Page Down, within the 48 hours', () => {
+    renderBar()
+    const slider = screen.getByRole('slider', { name: 'Time after departure' })
+    fireEvent.keyDown(slider, { key: 'PageUp' })
+    fireEvent.keyDown(slider, { key: 'PageUp' })
+    expect(slider).toHaveValue('6')
+    fireEvent.keyDown(slider, { key: 'PageDown' })
+    expect(slider).toHaveValue('3')
+    fireEvent.keyDown(slider, { key: 'PageDown' })
+    fireEvent.keyDown(slider, { key: 'PageDown' })
+    expect(slider).toHaveValue('0')
+    fireEvent.change(slider, { target: { value: '47' } })
+    fireEvent.keyDown(slider, { key: 'PageUp' })
+    expect(slider).toHaveValue('48')
   })
 
   it('plays and pauses', async () => {
@@ -84,4 +101,12 @@ describe('TimelineBar', () => {
     renderBar('unavailable')
     expect(screen.getByRole('button', { name: /Weather heatmap/ })).toBeDisabled()
   })
+
+  it.each<HeatmapStatus>(['off', 'loading', 'error', 'unavailable'])(
+    'has no accessibility violations with the heatmap %s',
+    async (status) => {
+      const { container } = renderBar(status, 'Weather service is busy.')
+      expect(await axeViolations(container)).toEqual([])
+    },
+  )
 })

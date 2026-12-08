@@ -2,7 +2,7 @@ import type { PlanResponse, Route } from '@spotter/api-client'
 import { useId, useMemo } from 'react'
 
 import { formatDayTime, formatDuration } from '../../lib/format'
-import { MAX_HOURS, STEP_HOURS, usePlayback } from './context'
+import { MAX_HOURS, PAGE_HOURS, STEP_HOURS, usePlayback } from './context'
 import './playback.css'
 import { describeTruck, routeClock, truckAt } from './truck'
 
@@ -55,6 +55,14 @@ export function TimelineBar({ plan, route, heatmap }: TimelineBarProps) {
           step={STEP_HOURS}
           value={hours}
           onChange={(e) => seek(Number(e.target.value))}
+          onKeyDown={(e) => {
+            // Arrows move 15 minutes (native); PageUp/PageDown jump 3 hours.
+            const jump = e.key === 'PageUp' ? PAGE_HOURS : e.key === 'PageDown' ? -PAGE_HOURS : 0
+            if (jump) {
+              e.preventDefault()
+              seek(hours + jump)
+            }
+          }}
           aria-valuetext={`${when}, ${hours > 0 ? `${formatDuration(hours * 3600)} after departure` : 'departure'}. ${truck}`}
         />
         <div className="timeline__ticks" aria-hidden="true">

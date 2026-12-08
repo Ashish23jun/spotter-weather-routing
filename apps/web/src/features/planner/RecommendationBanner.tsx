@@ -22,8 +22,20 @@ const VERDICT: Record<
   },
 }
 
+/** Verdicts where the next step is to see when the weather improves (design doc §13). */
+const SUGGEST_WAITING: ReadonlySet<Recommendation['verdict']> = new Set(['SEVERE', 'NO_SAFE_ROUTE'])
+
+interface RecommendationBannerProps {
+  recommendation: Recommendation
+  /** Shows the heatmap and plays the next 48 hours on the map. */
+  onWatchWeather?: () => void
+}
+
 /** The verdict and the reason the winner beat the runner-up (FR-6). */
-export function RecommendationBanner({ recommendation }: { recommendation: Recommendation }) {
+export function RecommendationBanner({
+  recommendation,
+  onWatchWeather,
+}: RecommendationBannerProps) {
   const verdict = VERDICT[recommendation.verdict]
   return (
     <section className={`banner banner--${verdict.tone}`} aria-labelledby="recommendation-title">
@@ -32,6 +44,11 @@ export function RecommendationBanner({ recommendation }: { recommendation: Recom
       </h2>
       <p className="banner__reason">{recommendation.reason}</p>
       {verdict.note && <p className="banner__note">{verdict.note}</p>}
+      {onWatchWeather && SUGGEST_WAITING.has(recommendation.verdict) && (
+        <button type="button" className="button button--secondary" onClick={onWatchWeather}>
+          Watch the next 48 hours on the map
+        </button>
+      )}
     </section>
   )
 }

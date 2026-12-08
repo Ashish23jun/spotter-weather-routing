@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import random
+import re
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -25,6 +26,16 @@ from core.exceptions import ApiError
 logger = logging.getLogger("api.upstream")
 
 RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+
+# Coordinates in a path (OSRM puts the trip's ends there): logged to 0.1° only (design doc §7.5).
+_PRECISE_NUMBER = re.compile(r"-?\d+\.\d{2,}")
+
+
+def redact(path: str) -> str:
+    """The path with every coordinate-like number rounded to one decimal (about 11 km)."""
+    return _PRECISE_NUMBER.sub(lambda m: f"{float(m.group()):.1f}", path)
+
+
 MAX_RETRY_AFTER_S = 2.0
 
 
@@ -141,7 +152,7 @@ class HttpClient:
                 elapsed_ms = (time.perf_counter() - started) * 1000
                 logger.info(
                     "provider=%s method=%s path=%s status=%s ms=%.0f attempt=%d",
-                    self.provider, method, path, response.status_code, elapsed_ms, attempt,
+                    self.provider, method, redact(path), response.status_code, elapsed_ms, attempt,
                 )  # fmt: skip
                 if response.is_success:
                     try:

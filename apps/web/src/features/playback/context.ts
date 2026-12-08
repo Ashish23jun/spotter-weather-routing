@@ -4,6 +4,8 @@ import { createContext, useContext } from 'react'
 export const MAX_HOURS = 48
 /** Slider steps: 15 minutes. */
 export const STEP_HOURS = 0.25
+/** PageUp / PageDown on the slider. */
+export const PAGE_HOURS = 3
 /** Playback speed: the full 48 hours in 24 seconds. */
 export const PLAY_HOURS_PER_SECOND = 2
 

@@ -1,8 +1,9 @@
 import type { PlanRequest } from '@spotter/api-client'
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 
+import { axeViolations } from '../../test/axe'
 import { jsonResponse, planFixture } from '../../test/fixtures'
 import { renderWithQuery } from '../../test/render'
 import { SelectionProvider } from '../selection/SelectionProvider'
@@ -48,6 +49,8 @@ describe('PlannerPanel', () => {
     expect(screen.getByText('Enter the origin.')).toBeInTheDocument()
     expect(screen.getByText('Enter the load weight.')).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalled()
+    // Focus goes to the first invalid field, on the very first try.
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Origin' })).toHaveFocus())
   })
 
   it('plans a trip: recommendation, ranked cards and the recommended route first', async () => {
@@ -103,6 +106,16 @@ describe('PlannerPanel', () => {
     await userEvent.click(screen.getByRole('radio', { name: /^Route C/ }))
     const again = screen.getByRole('button', { name: 'Show mile 25 on the map' })
     expect(again.closest('tr')).not.toHaveAttribute('aria-current')
+  })
+
+  it('has no accessibility violations, with field errors or with a plan', async () => {
+    const { container } = renderWithQuery(<Harness />)
+    await userEvent.click(screen.getByRole('button', { name: 'Plan routes' }))
+    expect(await axeViolations(container)).toEqual([])
+
+    await fillAndSubmit()
+    await screen.findByRole('radio', { name: /^Route A/ })
+    expect(await axeViolations(container)).toEqual([])
   })
 
   it('puts a server error on the field it is about', async () => {

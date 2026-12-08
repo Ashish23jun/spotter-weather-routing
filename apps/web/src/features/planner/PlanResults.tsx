@@ -10,9 +10,10 @@ interface PlanResultsProps {
   plan: PlanResponse
   selectedId: string
   onSelect: (routeId: string) => void
+  onWatchWeather?: () => void
 }
 
-export function PlanResults({ plan, selectedId, onSelect }: PlanResultsProps) {
+export function PlanResults({ plan, selectedId, onSelect, onWatchWeather }: PlanResultsProps) {
   const selected = plan.routes.find((r) => r.id === selectedId) ?? plan.routes[0]
   return (
     <div className="results">
@@ -22,7 +23,7 @@ export function PlanResults({ plan, selectedId, onSelect }: PlanResultsProps) {
         Leaving {formatDayTime(plan.departure)} with {plan.load_lb.toLocaleString('en-US')} lb ·
         weather every {plan.interval_mi} mi · times in {timeZoneLabel(new Date(plan.departure))}
       </p>
-      <RecommendationBanner recommendation={plan.recommendation} />
+      <RecommendationBanner recommendation={plan.recommendation} onWatchWeather={onWatchWeather} />
       <Notices notices={plan.warnings} />
       <RouteCards plan={plan} selectedId={selected?.id ?? ''} onSelect={onSelect} />
       {selected && <CheckpointTable route={selected} loadLb={plan.load_lb} />}

@@ -11,6 +11,8 @@ from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from core.static import SHELL_CACHE_CONTROL
+
 
 @extend_schema(
     operation_id="health",
@@ -38,4 +40,6 @@ def spa_index(_request: HttpRequest) -> HttpResponseBase:
             {"detail": "Frontend not built. Run `make build` or use the Vite dev server."},
             status=404,
         )
-    return FileResponse(index.open("rb"), content_type="text/html")
+    response = FileResponse(index.open("rb"), content_type="text/html")
+    response["Cache-Control"] = SHELL_CACHE_CONTROL
+    return response

@@ -199,9 +199,36 @@
   opacity: 0.6;
 }
 
+/* Phones: one compact row under the style switcher (the legend is never hidden, §7.4). */
 @media (max-width: 800px) {
   .map-legend {
+    top: 52px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: max-content;
+    max-width: calc(100% - 16px);
+    padding: 4px 8px;
+    font-size: 0.68rem;
+  }
+
+  .map-legend__title,
+  .map-legend__note {
     display: none;
+  }
+
+  .map-legend ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 9px;
+  }
+
+  .map-legend li {
+    gap: 4px;
+  }
+
+  .map-legend__swatch {
+    width: 10px;
   }
 }
 

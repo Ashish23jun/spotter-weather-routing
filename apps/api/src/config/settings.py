@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 
 from core.env import env_bool, env_int, env_list, env_str
+from core.static import add_headers
 
 API_DIR = Path(__file__).resolve().parents[2]  # apps/api
 REPO_DIR = API_DIR.parents[1]
@@ -59,7 +60,9 @@ STATIC_URL = "/static/"
 STATIC_ROOT = API_DIR / "staticfiles"
 WHITENOISE_ROOT = WEB_DIST_DIR if WEB_DIST_DIR.is_dir() else None
 WHITENOISE_MAX_AGE = 3600
-WHITENOISE_IMMUTABLE_FILE_TEST = r"^assets/.+\.[0-9a-zA-Z_-]{8,}\.(js|css|woff2?|png|svg)$"
+# Vite names hashed files `name-<8 char hash>.ext`; WhiteNoise matches the URL ("/assets/…").
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[0-9A-Za-z_-]{8}\.(js|css|woff2?|png|svg)$"
+WHITENOISE_ADD_HEADERS_FUNCTION = add_headers
 
 # --- Cache: in-process by default, Redis when REDIS_URL is set ---
 _redis_url = env_str("REDIS_URL", default="")
@@ -147,5 +150,10 @@ LOGGING = {
     },
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "plain"}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
-    "loggers": {"django.server": {"level": "WARNING"}},
+    "loggers": {
+        "django.server": {"level": "WARNING"},
+        # httpx logs every full request URL, query included: exact trip coordinates. Our own
+        # api.upstream log records each call with locations rounded (design doc §7.5).
+        "httpx": {"level": "WARNING"},
+    },
 }

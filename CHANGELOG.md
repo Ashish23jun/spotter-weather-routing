@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- M6 hardening:
+  - The map loads after the planner (lazy chunk). If its code fails or it throws, an error
+    boundary offers Try again while the planner keeps working.
+  - Clear messages when the browser has no WebGL or the base map fails to load (with Try again);
+    "Planning routes…" on the map while a plan is fetching
+  - Severe and No Safe Route banners offer "Watch the next 48 hours on the map", which switches
+    the heatmap on and plays the timeline
+  - PageUp/PageDown move the timeline by 3 hours; the risk legend stays visible on phones
+  - Static files are pre-compressed with Brotli and gzip (`make build`). Hashed assets are
+    cached as immutable; the HTML shell is revalidated on every load.
+  - axe-core accessibility checks in the web tests, and performance budgets measured live
+    (design doc §7.1). 103 web tests in all.
 - M5 heatmap and timeline:
   - Corridor heatmap of the hourly risk index around all routes, in the risk colours, drawn
     under the routes and loaded only when switched on (with loading, error and retry states)
@@ -73,3 +85,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   request logging), React + Vite web shell with a MapLibre map and OpenFreeMap style switcher,
   generated TypeScript API client, Makefile, pre-commit hooks and CI.
 - Requirements and design document (`docs/DESIGN.md`).
+
+### Changed
+
+- CI actions moved to their Node 24 releases (checkout v7, setup-node v7, setup-uv v10,
+  pnpm/action-setup v6).
+- The JavaScript budget now covers what the first paint needs (≤ 100 KB Brotli; 76 KB measured)
+  instead of MapLibre's own size (design doc §7.1).
+
+### Fixed
+
+- React was bundled into the MapLibre chunk, which put the whole map engine on the first paint;
+  MapLibre now loads only with the map.
+- Hashed assets were never cached as immutable (the rule didn't match Vite's file names).
+- Submitting a form with errors now moves focus to the first invalid field on the first try.
+- Moderate risk chips met only 3.4:1 contrast; every level is now at least 5.1:1.
+- Upstream request logs (ours and httpx's) contained exact coordinates; they're now rounded to 0.1°.

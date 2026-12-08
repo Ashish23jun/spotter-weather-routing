@@ -9,6 +9,7 @@ from core.http import (
     UpstreamRejectedError,
     UpstreamTimeoutError,
     UpstreamUnavailableError,
+    redact,
 )
 
 
@@ -145,3 +146,17 @@ def test_non_json_success_is_an_upstream_failure() -> None:
     client, _ = make_client(lambda _r: httpx.Response(200, text="<html>"))
     with pytest.raises(UpstreamUnavailableError, match="invalid JSON"):
         client.get_json("/x")
+
+
+def test_redact_rounds_coordinates_in_paths() -> None:
+    path = "/route/v1/driving/-86.781600,36.162700;-104.990300,39.739200"
+    assert redact(path) == "/route/v1/driving/-86.8,36.2;-105.0,39.7"
+    assert redact("/v1/forecast") == "/v1/forecast"
+
+
+def test_logs_upstream_calls_without_exact_locations(caplog: pytest.LogCaptureFixture) -> None:
+    client, _ = make_client(lambda _request: httpx.Response(200, json={}))
+    with caplog.at_level("INFO", logger="api.upstream"):
+        client.get_json("/route/v1/driving/-86.781600,36.162700;-104.990300,39.739200")
+    assert "path=/route/v1/driving/-86.8,36.2;-105.0,39.7" in caplog.text
+    assert "36.1627" not in caplog.text

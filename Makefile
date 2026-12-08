@@ -63,8 +63,9 @@ client-check: client ## Fail if the generated client is out of date
 	git diff --exit-code -- packages/api-client || \
 		(echo "API client is stale: run 'make client' and commit the result." && exit 1)
 
-build: ## Production build of the web app
+build: ## Production build of the web app, pre-compressed (gzip + Brotli) for WhiteNoise
 	pnpm --filter web build
+	$(PY) python -m whitenoise.compress --quiet apps/web/dist
 
 check: lint types test ## Everything CI runs
 

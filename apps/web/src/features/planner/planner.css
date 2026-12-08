@@ -660,7 +660,8 @@
   font-size: 0.72rem;
   font-weight: 700;
   white-space: nowrap;
-  color: color-mix(in srgb, var(--chip) 70%, black);
+  /* 55%: every level ≥ 5.1:1 on its tint (WCAG AA; Moderate failed at 70%). */
+  color: color-mix(in srgb, var(--chip) 55%, black);
 }
 
 /* loading skeleton */
@@ -694,4 +695,15 @@
   .skeleton {
     animation: none;
   }
+}
+
+.button--secondary {
+  margin-top: 10px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+}
+
+.button--secondary:hover {
+  background: var(--accent-soft);
 }

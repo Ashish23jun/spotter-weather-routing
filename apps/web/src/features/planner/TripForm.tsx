@@ -49,8 +49,9 @@ export function TripForm({ onSubmit, busy, serverErrors = {} }: TripFormProps) {
     setErrors(found)
     setEdited(new Set())
     if (Object.keys(found).length > 0) {
-      const first = event.currentTarget.querySelector<HTMLElement>('[aria-invalid="true"]')
-      requestAnimationFrame(() => first?.focus())
+      // Look after React has rendered the errors: before that, no field is marked invalid yet.
+      const form = event.currentTarget
+      requestAnimationFrame(() => form.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
       return
     }
     onSubmit(toPlanRequest(values))

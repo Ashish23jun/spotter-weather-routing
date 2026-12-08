@@ -11,10 +11,12 @@ import './planner.css'
 interface PlannerPanelProps {
   request: PlanRequest | null
   onRequest: (request: PlanRequest) => void
+  /** Shows the heatmap and plays the next 48 hours (offered when no route is safe). */
+  onWatchWeather?: () => void
 }
 
 /** Left panel: the trip form, then the recommendation, route cards and checkpoint table. */
-export function PlannerPanel({ request, onRequest }: PlannerPanelProps) {
+export function PlannerPanel({ request, onRequest, onWatchWeather }: PlannerPanelProps) {
   const plan = usePlan(request)
   const { selectedId, select } = useSelection()
   const error = plan.error
@@ -35,6 +37,7 @@ export function PlannerPanel({ request, onRequest }: PlannerPanelProps) {
             plan={plan.data}
             selectedId={selectedRoute(plan.data, selectedId)}
             onSelect={select}
+            onWatchWeather={onWatchWeather}
           />
         )}
         {!request && <EmptyState />}

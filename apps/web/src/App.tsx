@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { heatmapField } from './features/heatmap/heatmap'
 import { useHeatmap } from './features/heatmap/queries'
-import { MapView } from './features/map/MapView'
+import { LazyMapView } from './features/map/LazyMapView'
 import { StyleSwitcher } from './features/map/StyleSwitcher'
 import { usePlaybackControls } from './features/playback/context'
 import { PlaybackProvider } from './features/playback/PlaybackProvider'
@@ -30,7 +30,7 @@ function Workspace() {
   const [request, setRequest] = useState<PlanRequest | null>(null)
   const [heatmapOn, setHeatmapOn] = useState(false)
   const { selectedId, select } = useSelection()
-  const { reset } = usePlaybackControls()
+  const { reset, play } = usePlaybackControls()
   // Same query as the panel's (same key), so this shares its result instead of refetching.
   const plan = usePlan(request)
   const shown = plan.isFetching ? undefined : plan.data
@@ -63,10 +63,20 @@ function Workspace() {
             select(null) // each new plan opens on its recommended route
             reset() // and at its departure
           }}
+          onWatchWeather={() => {
+            setHeatmapOn(true)
+            play()
+          }}
         />
       </aside>
       <main className={`map-area${shown && route ? ' has-timeline' : ''}`}>
-        <MapView styleId={styleId} plan={shown} heatmap={{ field, visible: heatmapOn }} />
+        <LazyMapView styleId={styleId} plan={shown} heatmap={{ field, visible: heatmapOn }} />
+        {plan.isFetching && (
+          // The panel announces progress; this is the same message for sighted map users.
+          <div className="map-status" aria-hidden="true">
+            Planning routes…
+          </div>
+        )}
         <StyleSwitcher value={styleId} onChange={setStyleId} />
         {shown && route && (
           <TimelineBar

@@ -11,6 +11,9 @@ import {
 } from 'react-map-gl/maplibre'
 
 import { type MapStyleId, isBusyStyle, mapStyleUrl } from '../../lib/mapStyles'
+import type { HeatmapField } from '../heatmap/heatmap'
+import { HeatmapLayers } from '../heatmap/HeatmapLayers'
+import { TruckMarker } from '../playback/TruckMarker'
 import { useSelection } from '../selection/context'
 import { selectedRoute } from '../planner/selection'
 import { CheckpointPopup, CheckpointTooltip } from './CheckpointPopup'
@@ -23,17 +26,18 @@ import './map.css'
 
 /** Contiguous US, the service area (design doc D-11). */
 const INITIAL_VIEW = { longitude: -96.5, latitude: 38.5, zoom: 3.6 }
-/** Room for the style switcher (top) and legend (bottom left) when fitting a plan. */
-const FIT_PADDING = { top: 72, bottom: 56, left: 56, right: 64 }
+/** Room for the style switcher (top) and the timeline (bottom) when fitting a plan. */
+const FIT_PADDING = { top: 72, bottom: 120, left: 56, right: 64 }
 
 interface MapViewProps {
   styleId: MapStyleId
   plan: PlanResponse | undefined
+  heatmap: { field: HeatmapField | null; visible: boolean }
 }
 
 type Hover = { kind: 'checkpoint'; key: string } | { kind: 'route'; route: string } | null
 
-export function MapView({ styleId, plan }: MapViewProps) {
+export function MapView({ styleId, plan, heatmap }: MapViewProps) {
   const mapRef = useRef<MapRef>(null)
   const { selectedId, select, focus, setFocus } = useSelection()
   const [hover, setHover] = useState<Hover>(null)
@@ -113,6 +117,8 @@ export function MapView({ styleId, plan }: MapViewProps) {
 
       {geo && plan && active && (
         <>
+          {/* First, so its layers sit under the routes (design doc §12.3). */}
+          <HeatmapLayers field={heatmap.field} visible={heatmap.visible} />
           <PlanLayers
             geo={geo}
             selectedId={activeId}
@@ -121,6 +127,7 @@ export function MapView({ styleId, plan }: MapViewProps) {
             busyStyle={isBusyStyle(styleId)}
           />
           <PlanMarkers plan={plan} selected={active} onSelectRoute={select} />
+          <TruckMarker route={active} departure={plan.departure} />
           {focused && (
             <CheckpointPopup
               routeId={focused.route}
@@ -132,7 +139,7 @@ export function MapView({ styleId, plan }: MapViewProps) {
           {hovered && <CheckpointTooltip checkpoint={hovered.checkpoint} />}
         </>
       )}
-      {geo && <Legend />}
+      {geo && <Legend heatmap={heatmap.visible && heatmap.field !== null} />}
     </Map>
   )
 }

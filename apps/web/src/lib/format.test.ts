@@ -16,8 +16,8 @@ describe('format', () => {
   })
 
   it('formats miles with grouping', () => {
-    expect(formatMiles(1_060.6)).toBe('1,061 mi')
-    expect(formatMiles(12.34, 1)).toBe('12.3 mi')
+    expect(formatMiles(1_060.6)).toBe('1,061\u00a0mi')
+    expect(formatMiles(12.34, 1)).toBe('12.3\u00a0mi')
   })
 
   it('rounds the default departure up to the next half hour', () => {

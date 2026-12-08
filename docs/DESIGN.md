@@ -634,6 +634,7 @@ Every setting comes from environment variables, documented in `.env.example`:
 
 ```
 App ── SelectionProvider (selected route, focused checkpoint)
+     └─ PlaybackProvider (slider time and play/pause: a time context and a stable controls context)
 ├─ PlannerPanel (left sidebar)
 │   ├─ TripForm ── PlaceInput ×2 (combobox autocomplete), departure, load, interval, HOS toggle
 │   ├─ RecommendationBanner (verdict + reason) and Notices (API warnings)
@@ -648,9 +649,10 @@ App ── SelectionProvider (selected route, focused checkpoint)
     │   ├─ PlanMarkers (HTML markers: route letter buttons, HOS stop pills, origin/destination pins)
     │   ├─ CheckpointPopup (click or table pick) and CheckpointTooltip (hover)
     │   ├─ Legend (risk colours of the selected route, "other routes")
-    │   ├─ HeatmapLayer (below routes)                                          M5
-    │   └─ TruckMarker (position at slider time)                                M5
-    ├─ TimeSlider (0–48 h, 15 min steps, play/pause, absolute + relative time label)   M5
+    │   ├─ HeatmapLayers (one heatmap layer per forecast hour, under the routes)
+    │   └─ TruckMarker (the selected route's truck at the slider time)
+    ├─ TimelineBar (play/pause, 0–48 h slider in 15 min steps, time and truck readout,
+    │               heatmap switch with loading, error and retry states)
     └─ StyleSwitcher (Positron · Bright · Liberty · Dark · Fiord)
 ```
 
@@ -663,19 +665,23 @@ Map layer styles live in `features/map/layerStyle.ts`, and the plan → GeoJSON 
 - **Errors:** the API's `field` puts an error on its input (for example `LOCATION_NOT_FOUND` on the destination); editing that input clears it. Other errors show in a banner. The form checks the same rules as the API before sending (§13).
 - **Selection:** a new plan selects its recommended route; the user's pick is kept only while it exists in the current plan. The panel and the map share it through `SelectionProvider`: picking a card, a route letter or a route line on the map all call the same `select`, so the card, the map and the table always agree (FR-7). A card selected from the map scrolls into view in the panel (only as far as needed, and without animation under `prefers-reduced-motion`).
 - **Focused checkpoint:** clicking a checkpoint on the map, or its mile in the table, focuses it: the map opens its popup (panning only if it is off screen), rings it, and the table highlights and reveals its row (`aria-current`). Focus belongs to one route, so selecting another route clears it.
-- **UI state:** a small React context for the selection and focus, plus `sliderHours` and `mapStyle`. `sliderHours` lives in a ref plus a requestAnimationFrame loop, so playback doesn't re-render the React tree every frame.
+- **UI state:** a small React context for the selection and focus; `mapStyle` in the workspace.
+- **Slider time:** `PlaybackProvider` holds the hours after departure and drives playback with a requestAnimationFrame loop (48 h in 24 s; a long frame gap, such as a background tab, doesn't jump ahead). Time and controls are separate contexts: only the slider, the heatmap layers and the truck read the time, so playback re-renders those three and never the map or the panel. A new plan resets the time to departure.
+- **Heatmap on demand:** the heatmap is fetched when the user switches it on (each node is one call against the weather quota, §7.3), then kept for the session. Its status (off, loading, ready, error with retry, unavailable when the plan has no grid) shows on the switch; the routes never wait for it.
 
 ### 12.3 Map performance techniques
 
 1. **Sources are set once per plan.** Changing selection, hover or the slider never re-adds a source or layer. It only calls `setPaintProperty` / `setFilter` / `setFeatureState`.
-2. **Heatmap animation runs on the GPU.**
-   - Each node feature carries properties `h0…h48`.
-   - For slider value `t = k + f`, set `heatmap-weight` to `(1−f)·h_k + f·h_(k+1)` using a MapLibre expression. That gives smooth sub-hour interpolation with no network or CPU loop.
-3. **Heatmap radius follows the zoom level** (an exponential base-2 interpolation), so the grid spacing in pixels stays filled at every zoom.
-4. **Truck marker:** binary search over `vertex_offsets_s`, then linear interpolation. One `setData` call per animation frame on a single-point source.
+2. **Heatmap animation is a cross-fade of hour layers (D-21).**
+   - Each node feature carries properties `h0…h48`: the risk index of that hour as a kernel weight, `(index + 0.5) / 5.5`, so calm weather still shows as "covered".
+   - There is one heatmap layer per hour, each with the fixed weight `['get', 'hK']`, all added once. For slider value `t = k + f` (forecast hours), layer `k` shows at `α(1−f)/(1−αf)` with layer `k+1` above it at `αf`: composited, the two blend linearly at a constant total opacity α.
+   - Opacity is a uniform, so MapLibre redraws in the same frame with no tile layout, and layers at opacity 0 skip their offscreen pass entirely. Interpolating `heatmap-weight` instead would be a data-driven change, which MapLibre sends back through the worker to lay out the tiles again on every slider move.
+   - Measured: one slider step costs 0.5 ms of main-thread time (p95 2.1 ms), and moving the slider makes no network requests.
+3. **Heatmap radius follows the zoom level** (an exponential base-2 interpolation) at 3 lattice steps (σ = one step, so the band has no stair-step edges). `heatmap-intensity` is set from MapLibre's kernel (a Gaussian with σ = r/3 and peak 0.3989) and the corridor's latitude (Mercator stretches the lattice north–south), so that inside the corridor the density equals the node weight and the colour ramp can put each level's colour at the middle of its band. A unit test sums the kernel over a lattice to check this. Past a 300 px kernel the heatmap fades out (at 600 px it is off): zoomed in that far it would only be a blur, and an expensive one.
+4. **Truck marker:** `vertex_offsets_s` is elapsed time with breaks included, so each vertex is first mapped to driving time (elapsed minus the stop time already spent), and so is the slider time; a binary search and linear interpolation then place the truck. It stands still during a break or rest and waits at the destination after arrival. It is a single HTML marker moved with `setLngLat`.
 5. **Smaller payloads:** geometry is simplified on the server (Douglas–Peucker, about 30 m tolerance), with coordinates at 5 decimals.
 6. **Re-hydrating after a style switch:** react-map-gl re-adds its `<Source>`/`<Layer>` children when the new style loads, from GeoJSON already in memory (no refetch, no new API call), and the camera stays where it is. HTML markers (route letters, stops, pins) are not part of the style, so they never flicker. Selection and slider state live in React and are untouched.
-7. **Heatmap loads separately:** routes appear as soon as `/plan` returns, and the heatmap fades in when `/heatmap` resolves.
+7. **Heatmap loads separately:** routes appear as soon as `/plan` returns, and the heatmap fades in (0.5 s, instant under reduced motion) when `/heatmap` resolves. Its layers are mounted with the plan, before the route layers and with an empty source, so they always sit underneath, also after a style switch re-adds everything in order.
 8. **Hover is cheap:** mouse moves fire constantly, so hover state only updates when the feature under the pointer changes, and the hover highlight is a filter change, not new data. Only two layers are interactive (`checkpoints` and the invisible `route-hit`); the hit line is 18 px wide so a route is easy to click at any zoom.
 9. **Route labels don't overlap:** each letter goes on the stretch of its route no other route uses, placed best route first, each kept at least 1.5° from the labels already placed when its route allows it.
 
@@ -689,6 +695,7 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 - Route cards and the interval and style controls are native radio groups, so they work with the keyboard and announce their state.
 - The risk bar has a text equivalent ("Miles by risk: Low 1,011 mi, Moderate 50 mi"). Risk is always shown as a label, never by colour alone.
 - Results are in a polite live region; field errors use `role="alert"` and `aria-invalid`, and focus moves to the first invalid field.
+- The timeline slider is a native range input (arrow keys move 15 minutes) whose spoken value gives the time, the time since departure and where the truck is ("Wed 3:15 AM, 6 h 15 min after departure. Truck A at 382 mi"). Play/pause and the heatmap switch are buttons with `aria-label` / `aria-pressed`; a heatmap failure is announced with its retry.
 - On the map, route letters are buttons (`aria-pressed`, "Route A, recommended"), so a keyboard user can select a route there too. Pins, stop pills and checkpoint circles are hidden from screen readers: the panel lists the same facts as text, and each table row has a "Show mile N on the map" button that opens the map popup.
 - The layout stacks on narrow screens, with the map kept in view above the planner.
 
@@ -880,7 +887,7 @@ spotter-weather-routing/
 | M2 Providers + `/plan` | Photon (+ Open-Meteo geocoding fallback), Valhalla (+ alternates), OSRM for long trips and fallback, Open-Meteo batching, cache and budget, error mapping, `/geocode` `/plan` `/heatmap` | Done: 322 tests, 97% coverage; live smoke runs in §7.1 |
 | M3 Planner UI | Form, autocomplete, route cards, recommendation banner, checkpoint table | Done: full flow checked live against the real providers; 40 web tests |
 | M4 Map | Routes, risk segments, checkpoints, popups, stops, selection sync, style switcher | Done: FR-7 and FR-9 checked live on all five styles; 56 web tests |
-| M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | 0 requests on slider move; smooth playback |
+| M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | Done: 0 requests on slider move (checked live); 0.5 ms per slider step; 87 web tests |
 | M6 Hardening | Edge cases (§13), accessibility pass, loading and error states, performance budgets checked | §7.1 budgets met |
 | M7 Ship | Docker, Render deploy, README, decision records, Loom script | Hosted URL live; repo public |
 | M8 (optional) | AI briefing (§19) | Feature-flagged; tests for the fallback |
@@ -925,6 +932,7 @@ spotter-weather-routing/
 | D-18 | Refuse plans over the weather budget with `INTERVAL_TOO_FINE` instead of coarsening silently | The user chose the spacing; changing it behind their back would misstate the analysis |
 | D-19 | Geocoding falls back to Open-Meteo, with a circuit breaker on Photon only | Photon was unreachable during development; the breaker turns a dead primary into one short delay per 5 minutes |
 | D-20 | A 429 without a short `Retry-After` fails at once with `503 UPSTREAM_RATE_LIMITED` | Per-minute quotas don't reset in seconds; retrying only spends more quota and delays the answer |
+| D-21 | Animate the heatmap by cross-fading one layer per hour, not by interpolating `heatmap-weight` | A data-driven weight change makes MapLibre lay the tiles out again in its worker on every slider move (one frame late at best); opacity is a uniform, applied in the same frame. 49 layers of ≤ 200 points are laid out once, and hidden ones cost nothing |
 
 ---
 

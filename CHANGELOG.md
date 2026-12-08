@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- M5 heatmap and timeline:
+  - Corridor heatmap of the hourly risk index around all routes, in the risk colours, drawn
+    under the routes and loaded only when switched on (with loading, error and retry states)
+  - 0–48 h timeline under the map: 15-minute slider, play/pause (48 h in 24 s), the time and
+    time since departure, and where the selected route's truck is
+  - Truck marker that follows driving time: it stands still through breaks and rests and
+    waits at the destination
+  - The slider makes no network requests: one heatmap layer per hour, cross-faded by opacity,
+    so each step redraws in the same frame (0.5 ms of main-thread work per step)
+  - Tests for the cross-fade, the kernel calibration, the heatmap expressions (compiled with
+    MapLibre's style-spec), the truck clock and the timeline (87 web tests in all)
+- Miles never wrap away from their unit ("773 mi" uses a no-break space).
 - M4 map:
   - All routes drawn on one map: the selected route coloured by risk segment with risk-coloured
     checkpoints, the others in grey; white casing so overlays read on all five base styles

@@ -20,6 +20,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The timeline stopped at +48 h even when the trip was longer, leaving the truck mid-route as
   the slider ended. It now runs to the selected truck's arrival (at least 48 h), with ticks
   spaced to fit; the heatmap, which covers 48 h, hides past them and the readout says so.
+- On trips shorter than 48 h the truck arrived while the bar still looked unfinished. The bar
+  now shows the trip: teal up to an "Arrive" mark, dashed after it where only the forecast
+  goes on. Play stops at the arrival and continues through the forecast when pressed again.
 
 ### Added
 

@@ -5,15 +5,15 @@ import { useEffect } from 'react'
 
 import { axeViolations } from '../../test/axe'
 import { planFixture } from '../../test/fixtures'
-import { timelineEnd, timelineTicks, usePlaybackControls } from './context'
+import { timelineEnd, timelineRange, timelineTicks, usePlaybackControls } from './context'
 import { PlaybackProvider } from './PlaybackProvider'
 import { type HeatmapStatus, TimelineBar } from './TimelineBar'
 
-/** Sets the timeline's end from the route, as the app does. */
-function EndAt({ route }: { route: Route }) {
-  const { setEnd } = usePlaybackControls()
-  const end = timelineEnd(route)
-  useEffect(() => setEnd(end), [end, setEnd])
+/** Sets the timeline's span from the route, as the app does. */
+function RangeOf({ route }: { route: Route }) {
+  const { setRange } = usePlaybackControls()
+  const { end, arrive } = timelineRange(route)
+  useEffect(() => setRange({ end, arrive }), [end, arrive, setRange])
   return null
 }
 
@@ -27,7 +27,7 @@ function renderBar(status: HeatmapStatus = 'off', error?: string, totalHours?: n
   const onRetry = vi.fn<() => void>()
   const view = render(
     <PlaybackProvider>
-      <EndAt route={route} />
+      <RangeOf route={route} />
       <TimelineBar plan={plan} route={route} heatmap={{ status, error, onToggle, onRetry }} />
     </PlaybackProvider>,
   )
@@ -76,16 +76,33 @@ describe('TimelineBar', () => {
     expect(screen.getByRole('button', { name: 'Play the trip' })).toBeInTheDocument()
   })
 
-  it('plays to the end of the 48 hours in about 24 seconds, then stops', () => {
+  it('marks the arrival of a trip shorter than 48 hours on the bar', () => {
+    const { container } = renderBar('off', undefined, 25)
+    const slider = screen.getByRole('slider', { name: 'Time after departure' })
+    expect(slider).toHaveAttribute('max', '48')
+    expect(screen.getByText('Arrive')).toBeInTheDocument()
+    expect(screen.queryByText('+24h')).toBeNull() // too close: gives way to the Arrive label
+    expect(screen.getByText('+36h')).toBeInTheDocument()
+    const track = container.querySelector<HTMLElement>('.timeline__track')
+    expect(track?.style.getPropertyValue('--arrive')).toBe(`${(25 / 48) * 100}%`)
+  })
+
+  it('plays to the arrival and stops; playing again goes on through the forecast', () => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })
     try {
-      renderBar()
+      renderBar('off', undefined, 29)
+      const slider = screen.getByRole('slider', { name: 'Time after departure' })
       fireEvent.click(screen.getByRole('button', { name: 'Play the trip' }))
       act(() => vi.advanceTimersByTime(12_000))
-      const slider = screen.getByRole('slider', { name: 'Time after departure' })
       expect(Number((slider as HTMLInputElement).value)).toBeCloseTo(24, 0)
-      act(() => vi.advanceTimersByTime(13_000))
+      act(() => vi.advanceTimersByTime(5_000))
+      expect(slider).toHaveValue('29')
+      expect(screen.getByText(/Truck A has arrived/)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Play the forecast after arrival' }))
+      act(() => vi.advanceTimersByTime(10_000))
       expect(slider).toHaveValue('48')
+      // At the end, play starts the trip over.
       expect(screen.getByRole('button', { name: 'Play the trip' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
@@ -115,8 +132,9 @@ describe('TimelineBar', () => {
       renderBar('off', undefined, 73.5)
       fireEvent.click(screen.getByRole('button', { name: 'Play the trip' }))
       act(() => vi.advanceTimersByTime(40_000))
-      expect(screen.getByRole('slider', { name: 'Time after departure' })).toHaveValue('74')
+      expect(screen.getByRole('slider', { name: 'Time after departure' })).toHaveValue('73.5')
       expect(screen.getByText(/Truck A has arrived/)).toBeInTheDocument()
+      expect(screen.queryByText('Arrive')).toBeNull() // the bar ends at the arrival
     } finally {
       vi.useRealTimers()
     }
@@ -163,6 +181,12 @@ describe('timeline length', () => {
     expect(timelineEnd(route(3.8))).toBe(48)
     expect(timelineEnd(route(48))).toBe(48)
     expect(timelineEnd(route(73.5))).toBe(74)
+  })
+
+  it('marks when the truck arrives, within the timeline', () => {
+    expect(timelineRange(route(29))).toEqual({ end: 48, arrive: 29 })
+    expect(timelineRange(route(73.5))).toEqual({ end: 74, arrive: 73.5 })
+    expect(timelineRange(undefined)).toEqual({ end: 48, arrive: 48 })
   })
 
   it('labels every 12 hours on 48, sparser on longer trips', () => {

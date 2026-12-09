@@ -54,7 +54,7 @@
 
 .timeline__play:focus-visible,
 .timeline__heatmap:focus-visible,
-.timeline__track input:focus-visible {
+.timeline__slider input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -64,17 +64,109 @@
   min-width: 0;
 }
 
-.timeline__track input {
-  display: block;
-  width: 100%;
+.timeline__track {
+  /* The thumb's centre runs from half its width in to half its width short of the end; the
+     rail and the ticks are inset the same, so a share of the bar is the same point on each. */
+  --thumb: 16px;
+  --slider-h: 20px;
+}
+
+.timeline__slider {
+  position: relative;
+  height: var(--slider-h);
   margin: var(--space-0-5) 0;
-  accent-color: var(--accent);
+}
+
+/* The drawn bar: the trip (teal, solid where the slider has passed), the arrival mark, then
+   the forecast after it (striped). The range input sits on top with a transparent track. */
+.timeline__rail {
+  position: absolute;
+  top: 50%;
+  right: calc(var(--thumb) / 2);
+  left: calc(var(--thumb) / 2);
+  height: 6px;
+  transform: translateY(-50%);
+}
+
+.timeline__rail > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-full);
+}
+
+.timeline__rail-trip {
+  left: 0;
+  width: var(--arrive);
+  background: rgb(14 79 92 / 0.18);
+}
+
+.timeline__rail-weather {
+  left: var(--arrive);
+  right: 0;
+  background: repeating-linear-gradient(90deg, var(--border) 0 6px, transparent 6px 10px);
+}
+
+.timeline__rail-done {
+  left: 0;
+  width: min(var(--progress), var(--arrive));
+  background: var(--accent);
+}
+
+.timeline__rail > .timeline__rail-arrive {
+  top: -5px;
+  bottom: -5px;
+  left: var(--arrive);
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--accent);
+}
+
+.timeline__slider input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: var(--slider-h);
+  margin: 0;
+  appearance: none;
+  background: transparent;
   cursor: pointer;
+}
+
+.timeline__slider input::-webkit-slider-runnable-track {
+  height: var(--slider-h);
+  background: transparent;
+}
+
+.timeline__slider input::-moz-range-track {
+  height: var(--slider-h);
+  background: transparent;
+}
+
+.timeline__slider input::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--slider-h) - var(--thumb)) / 2);
+  border: 2px solid #fff;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.4);
+  appearance: none;
+}
+
+.timeline__slider input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 2px solid #fff;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  box-shadow: 0 1px 3px rgb(15 23 42 / 0.4);
 }
 
 /* Hour ticks: the one place text is 11px, like calendar labels. */
 .timeline__ticks {
   position: relative;
+  margin: 0 calc(var(--thumb) / 2);
   height: var(--leading-tick);
   font-size: var(--text-tick);
   line-height: var(--leading-tick);
@@ -86,6 +178,12 @@
   position: absolute;
   top: 0;
   white-space: nowrap;
+}
+
+.timeline__ticks .timeline__tick-arrive {
+  left: var(--arrive);
+  font-weight: 600;
+  color: var(--accent);
 }
 
 .timeline__readout {

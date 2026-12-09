@@ -9,7 +9,7 @@ import { StyleSwitcher } from './features/map/StyleSwitcher'
 import { BottomSheet, type SheetSnap } from './features/phone/BottomSheet'
 import { PhoneBar } from './features/phone/PhoneBar'
 import { usePhoneScreen } from './features/phone/usePhoneScreen'
-import { timelineEnd, usePlaybackControls } from './features/playback/context'
+import { timelineRange, usePlaybackControls } from './features/playback/context'
 import { PlaybackProvider } from './features/playback/PlaybackProvider'
 import { type HeatmapStatus, TimelineBar } from './features/playback/TimelineBar'
 import { PlannerPanel, PlanOutput } from './features/planner/PlannerPanel'
@@ -49,7 +49,7 @@ function Workspace() {
   const [request, setRequest] = useState<PlanRequest | null>(null)
   const [heatmapOn, setHeatmapOn] = useState(false)
   const { selectedId, select, focus } = useSelection()
-  const { reset, play, setEnd } = usePlaybackControls()
+  const { reset, play, setRange } = usePlaybackControls()
   const { setPlace, picking, origin, destination } = useTripDraft()
   const units = useUnits()
   // Same query as the panel's (same key), so this shares its result instead of refetching.
@@ -72,9 +72,10 @@ function Workspace() {
   )
   const route = shown?.routes.find((r) => r.id === selectedRoute(shown, selectedId))
 
-  // The timeline runs to the selected truck's arrival (at least the heatmap's 48 hours).
-  const end = timelineEnd(route)
-  useEffect(() => setEnd(end), [end, setEnd])
+  // The timeline marks the selected truck's arrival, and runs to it if later than the heatmap's
+  // 48 hours.
+  const { end, arrive } = timelineRange(route)
+  useEffect(() => setRange({ end, arrive }), [end, arrive, setRange])
 
   // A place typed as free text is resolved by the server: adopt its name and point, so the pin
   // appears and can be dragged. Only while the field still holds the text that was sent.
@@ -126,7 +127,7 @@ function Workspace() {
   function watchWeather() {
     setHeatmapOn(true)
     setSheet('peek')
-    play()
+    play({ throughEnd: true }) // the weather's next 48 hours, not only until the truck arrives
   }
 
   function heatmapStatus(p: PlanResponse): HeatmapStatus {

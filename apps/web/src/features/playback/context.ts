@@ -3,7 +3,8 @@ import { createContext, useContext } from 'react'
 
 /**
  * The heatmap's forecast hours after departure (FR-8), and so the shortest the timeline gets.
- * Longer trips run the slider on to the selected truck's arrival.
+ * Shorter trips arrive part way along (the bar marks it); longer ones run the slider on to the
+ * selected truck's arrival.
  */
 export const HEATMAP_SPAN_HOURS = 48
 /** Slider steps: 15 minutes. */
@@ -27,11 +28,20 @@ export function timelineTicks(end: number): number[] {
   return ticks
 }
 
-export interface PlaybackTime {
+/** The timeline's span for a route: its last hour, and when the truck arrives (hours). */
+export interface TimelineRange {
+  end: number
+  arrive: number
+}
+
+export function timelineRange(route: Route | undefined): TimelineRange {
+  const end = timelineEnd(route)
+  return { end, arrive: route ? Math.min(end, route.total_seconds / 3600) : end }
+}
+
+export interface PlaybackTime extends TimelineRange {
   /** Hours after departure, fractional while playing. */
   hours: number
-  /** The slider's last hour (see `timelineEnd`). */
-  end: number
   playing: boolean
 }
 
@@ -39,12 +49,16 @@ export interface PlaybackTime {
 export interface PlaybackControls {
   /** Jump to a time (pauses playback). */
   seek: (hours: number) => void
-  play: () => void
+  /**
+   * Plays to the truck's arrival, or from there on to the end (the forecast after it). At the
+   * end it starts again. `throughEnd` plays the whole timeline: watching the weather, not the trip.
+   */
+  play: (options?: { throughEnd?: boolean }) => void
   pause: () => void
   /** Back to departure, paused: for a new plan. */
   reset: () => void
-  /** Sets the last hour; a time past it moves back to it. */
-  setEnd: (hours: number) => void
+  /** Sets the span; a time past its end moves back to it. */
+  setRange: (range: TimelineRange) => void
 }
 
 export const PlaybackTimeContext = createContext<PlaybackTime | null>(null)

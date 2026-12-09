@@ -356,7 +356,7 @@ Measured against the live providers during M2 (cold caches, one laptop):
 Our own CPU time per plan is about 1 s; the rest is waiting on providers.
 
 ### 7.2 Reliability
-- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s, Geoapify 3 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter.
+- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s, Geoapify 3 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter (about 0.3 s, then 0.6 s). **Weather** is retried 3 times, about 1, 2 and 4 s apart: a plan needs every forecast (D-8) and is not per keystroke, and Open-Meteo was seen answering 503 for a few seconds before recovering.
 - **429 fails fast.** The free tiers limit per minute, so retrying a few seconds later only burns more quota. A 429 is retried only when `Retry-After` is ≤ 2 s; otherwise the API answers at once with `503 UPSTREAM_RATE_LIMITED` and a `Retry-After` header (D-20).
 - **Routing:** the public Valhalla server rejects trips whose straight-line span exceeds 1,500 km (932 mi, error 154). Trips over 930 mi go straight to OSRM with a `NO_TRUCK_PROFILE` warning; if Valhalla fails or still refuses, routing falls back to OSRM with `PROVIDER_FALLBACK`. The response says which provider was used (`provider`, `truck_aware`) (D-17).
 - **Truck access near the ends:** Valhalla's truck profile refuses points inside truck-restricted city centres (error 442), though roads exist. It is asked again with a 1 km snapping radius, so the route starts at the nearest truck-legal road; if it still finds none, routing uses OSRM with `NO_TRUCK_ROUTE`.

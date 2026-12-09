@@ -14,7 +14,7 @@ from core.http import (
 
 
 def make_client(
-    handler: Callable[[httpx.Request], httpx.Response], retries: int = 2
+    handler: Callable[[httpx.Request], httpx.Response], retries: int = 2, backoff_s: float = 0.3
 ) -> tuple[HttpClient, list[float]]:
     sleeps: list[float] = []
     client = HttpClient(
@@ -23,6 +23,7 @@ def make_client(
         timeout_s=1,
         user_agent="test-agent",
         retries=retries,
+        backoff_s=backoff_s,
         transport=httpx.MockTransport(handler),
         sleep=sleeps.append,
     )
@@ -57,6 +58,21 @@ def test_retries_retryable_status_then_succeeds(status: int) -> None:
     client, sleeps = make_client(lambda _r: next(calls))
     assert client.get_json("/x") == [1]
     assert len(sleeps) == 1
+
+
+def test_weather_backoff_rides_out_a_few_seconds_of_503s(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The weather client's settings (config/services.py): 3 retries, about 1, 2 and 4 s apart.
+    from config import services
+
+    monkeypatch.setattr("core.http.random.random", lambda: 0.5)  # no jitter: factor 1.0
+    calls = iter([httpx.Response(503)] * 3 + [httpx.Response(200, json={"ok": True})])
+    client, sleeps = make_client(
+        lambda _r: next(calls),
+        retries=services.WEATHER_RETRIES,
+        backoff_s=services.WEATHER_BACKOFF_S,
+    )
+    assert client.get_json("/v1/forecast") == {"ok": True}
+    assert sleeps == [1.0, 2.0, 4.0]
 
 
 def test_honours_short_retry_after() -> None:

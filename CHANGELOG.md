@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A few seconds of 503s from Open-Meteo failed the whole plan ("A data service is unavailable"),
+  because its retries were only 0.3 s and 0.6 s apart. Weather requests now retry three times,
+  about 1, 2 and 4 s apart, before giving up.
 - Searching for a street ("MG Road") found nothing while Photon, the main place search, was
   down: the fallback knows only cities and towns, and the input said "No matches". Geoapify
   (optional free key, `GEOAPIFY_API_KEY`) now searches streets and addresses when Photon fails,

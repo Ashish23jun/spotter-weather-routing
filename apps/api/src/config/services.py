@@ -26,18 +26,26 @@ from modules.weather.service import WeatherService
 
 ROUTING_TIMEOUT_S = 15.0
 WEATHER_TIMEOUT_S = 10.0
+# Weather is all-or-nothing (D-8), and a plan is not per keystroke: ride out a few seconds of
+# 5xx at Open-Meteo (seen live: 503s that cleared within a minute) rather than fail the plan.
+# Waits of about 1, 2 and 4 s (±50% jitter): up to ~10 s more before giving up.
+WEATHER_RETRIES = 3
+WEATHER_BACKOFF_S = 1.0
 PHOTON_TIMEOUT_S = 2.5  # primary geocoder: fail fast to the fallback
 GEOCODING_TIMEOUT_S = 5.0
 GEOAPIFY_TIMEOUT_S = 3.0  # answers in well under a second; per keystroke, so fail fast too
 
 
-def _client(provider: str, url_key: str, timeout_s: float, retries: int = 2) -> HttpClient:
+def _client(
+    provider: str, url_key: str, timeout_s: float, retries: int = 2, backoff_s: float = 0.3
+) -> HttpClient:
     return HttpClient(
         provider,
         settings.PROVIDERS[url_key],
         timeout_s=timeout_s,
         user_agent=settings.PROVIDERS["USER_AGENT"],
         retries=retries,
+        backoff_s=backoff_s,
     )
 
 
@@ -76,7 +84,13 @@ def routing_service() -> RoutingService:
 def weather_service() -> WeatherService:
     return WeatherService(
         OpenMeteoForecast(
-            _client("Open-Meteo", "OPEN_METEO_URL", WEATHER_TIMEOUT_S),
+            _client(
+                "Open-Meteo",
+                "OPEN_METEO_URL",
+                WEATHER_TIMEOUT_S,
+                retries=WEATHER_RETRIES,
+                backoff_s=WEATHER_BACKOFF_S,
+            ),
             api_key=settings.PROVIDERS["OPEN_METEO_API_KEY"],
         )
     )

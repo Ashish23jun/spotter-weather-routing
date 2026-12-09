@@ -1,3 +1,6 @@
+import itertools
+import pickle
+
 import pytest
 
 from modules.shared.geo import (
@@ -9,6 +12,7 @@ from modules.shared.geo import (
     haversine_mi,
     locate,
     point_at,
+    segment_miles,
     simplify,
     value_at,
 )
@@ -37,6 +41,19 @@ def test_cumulative_miles() -> None:
     assert cum[0] == 0
     assert cum[2] == pytest.approx(2 * cum[1])
     assert cumulative_miles([]) == []
+
+
+def test_segment_miles_is_haversine_for_every_segment() -> None:
+    # Inlined for speed; it must give exactly the same distances as haversine_mi.
+    pts = [CHICAGO, LatLon(41.5, -90.2), LatLon(40.8, -96.7), DENVER, DENVER]
+    assert segment_miles(pts) == [haversine_mi(a, b) for a, b in itertools.pairwise(pts)]
+    assert segment_miles([CHICAGO]) == segment_miles([]) == []
+
+
+def test_latlon_pickles_to_an_equal_point() -> None:
+    # Routes are cached pickled; LatLon pickles compactly, as its constructor call.
+    points = [CHICAGO, DENVER, LatLon(-33.8688, 151.2093)]
+    assert pickle.loads(pickle.dumps(points)) == points
 
 
 @pytest.mark.parametrize(

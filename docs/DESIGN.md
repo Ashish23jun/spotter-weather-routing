@@ -353,7 +353,7 @@ Measured against the live providers during M2 (cold caches, one laptop):
 | Dallas → Houston, 240 mi, 10 mi interval | Valhalla | 2.0 s, 3 routes | 144 nodes, 0.6 s |
 | Chicago → Denver, 1,003 mi, 25 mi interval | OSRM | 8.1 s, 3 routes (≈ 2.5 s of it was the Photon timeout, §7.2) | 164 nodes, 0.7 s |
 
-Our own CPU time per plan is about 1 s; the rest is waiting on providers.
+The rest is waiting on providers. Our own work on a 1,000-mile plan is about 80 ms on a laptop, or about 40 ms when the trip's routes were planned before; Render's free tier has a tenth of a CPU, which makes that roughly 20 times longer. The heavy part is per-vertex work on routes of about 10,000 points: simplification runs with squared distances and no calls in its inner loop, segment lengths are one inlined pass, points pickle as their constructor call (half the cache read time), and each route's miles, driving time and simplified geometry are kept per worker (`_prepare`, the 9 most recent routes, keyed by the route itself), so re-planning a trip with another departure, interval or rest setting skips them.
 
 ### 7.2 Reliability
 - Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s, Geoapify 3 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter (about 0.3 s, then 0.6 s). **Weather** is retried 3 times, about 1, 2 and 4 s apart: a plan needs every forecast (D-8) and is not per keystroke, and Open-Meteo was seen answering 503 for a few seconds before recovering.

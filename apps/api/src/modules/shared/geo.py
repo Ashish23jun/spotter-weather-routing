@@ -21,6 +21,11 @@ class LatLon:
     lat: float
     lon: float
 
+    def __reduce__(self) -> tuple[type[LatLon], tuple[float, float]]:
+        # Routes are cached as tens of thousands of points; the default pickling of a frozen
+        # slots dataclass rebuilds each through Python-level state handling, twice as slow.
+        return (LatLon, (self.lat, self.lon))
+
 
 def haversine_mi(a: LatLon, b: LatLon) -> float:
     """Great-circle distance between two points."""
@@ -35,14 +40,29 @@ def miles_per_deg_lon(lat: float) -> float:
     return MILES_PER_DEG_LAT * math.cos(math.radians(lat))
 
 
+def segment_miles(points: Sequence[LatLon]) -> list[float]:
+    """Length of every segment of a polyline: :func:`haversine_mi`, inlined for long routes."""
+    sin, cos, asin, sqrt, rad = math.sin, math.cos, math.asin, math.sqrt, math.radians
+    out: list[float] = []
+    if len(points) < 2:
+        return out
+    lon1 = points[0].lon
+    phi1 = rad(points[0].lat)
+    cos1 = cos(phi1)
+    for p in itertools.islice(points, 1, None):
+        phi2 = rad(p.lat)
+        cos2 = cos(phi2)
+        h = sin((phi2 - phi1) / 2) ** 2 + cos1 * cos2 * sin(rad(p.lon - lon1) / 2) ** 2
+        out.append(2 * EARTH_RADIUS_MI * asin(min(1.0, sqrt(h))))
+        lon1, phi1, cos1 = p.lon, phi2, cos2
+    return out
+
+
 def cumulative_miles(points: Sequence[LatLon]) -> list[float]:
     """Distance from the first point to every point along the polyline."""
     if not points:
         return []
-    totals = [0.0]
-    for prev, cur in itertools.pairwise(points):
-        totals.append(totals[-1] + haversine_mi(prev, cur))
-    return totals
+    return list(itertools.accumulate(segment_miles(points), initial=0.0))
 
 
 def interpolate(a: LatLon, b: LatLon, t: float) -> LatLon:
@@ -143,23 +163,32 @@ def simplify(points: Sequence[LatLon], tolerance_mi: float) -> list[int]:
 
     keep = [False] * n
     keep[0] = keep[-1] = True
+    tolerance_sq = tolerance_mi * tolerance_mi
     stack = [(0, n - 1)]
+    # The hot loop of every plan (a 1,000-mile route has ~10,000 vertices): squared distances
+    # and inline clamping, no function calls per vertex.
     while stack:
         start, end = stack.pop()
-        (x1, y1), (x2, y2) = xy[start], xy[end]
-        dx, dy = x2 - x1, y2 - y1
+        x1, y1 = xy[start]
+        dx, dy = xy[end][0] - x1, xy[end][1] - y1
         seg_len_sq = dx * dx + dy * dy
-        max_dist, max_i = -1.0, -1
+        max_sq, max_i = -1.0, -1
         for i in range(start + 1, end):
             px, py = xy[i]
-            if seg_len_sq == 0:
-                dist = math.hypot(px - x1, py - y1)
-            else:
-                t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / seg_len_sq))
-                dist = math.hypot(px - (x1 + t * dx), py - (y1 + t * dy))
-            if dist > max_dist:
-                max_dist, max_i = dist, i
-        if max_dist > tolerance_mi:
+            px -= x1
+            py -= y1
+            if seg_len_sq:
+                t = (px * dx + py * dy) / seg_len_sq
+                if t > 1.0:
+                    t = 1.0
+                elif t < 0.0:
+                    t = 0.0
+                px -= t * dx
+                py -= t * dy
+            dist_sq = px * px + py * py
+            if dist_sq > max_sq:
+                max_sq, max_i = dist_sq, i
+        if max_sq > tolerance_sq:
             keep[max_i] = True
             stack.extend(((start, max_i), (max_i, end)))
     return [i for i, kept in enumerate(keep) if kept]

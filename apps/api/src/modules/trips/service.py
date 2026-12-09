@@ -5,6 +5,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any
 
 from core.exceptions import ApiError
@@ -20,7 +21,7 @@ from modules.risk.recommend import (
 from modules.risk.rules import RiskAssessment, assess, risk_index
 from modules.routing.service import Notice, RoutingService
 from modules.routing.types import RawRoute
-from modules.shared.geo import LatLon, haversine_mi, simplify
+from modules.shared.geo import LatLon, haversine_mi, segment_miles, simplify
 from modules.trips.checkpoints import (
     ALLOWED_INTERVALS_MI,
     Checkpoint,
@@ -53,6 +54,8 @@ ROUTE_IDS = ("A", "B", "C")
 SAME_LOCATION_MI = 1.0
 SIMPLIFY_TOLERANCE_MI = 0.02  # ~30 m: invisible at any zoom a trip is viewed at
 HEATMAP_HOURS = 48
+# Prepared routes kept per worker: three trips' worth, about 1.5 MB each.
+PREPARED_ROUTES = 9
 
 
 @dataclass(frozen=True)
@@ -78,6 +81,27 @@ class PlanInput:
     load_lb: float
     interval_mi: int
     apply_hos: bool = True
+
+
+@dataclass(frozen=True)
+class _PreparedRoute:
+    track: RouteTrack
+    keep: list[int]  # indices of the simplified geometry's vertices (read-only)
+
+
+@lru_cache(maxsize=PREPARED_ROUTES)
+def _prepare(raw: RawRoute, max_mph: float) -> _PreparedRoute:
+    """Per-vertex miles and driving time, and the simplified geometry, of a provider route.
+
+    The plan's heaviest pure-Python work (a 1,000-mile route has ~10,000 vertices), and it
+    depends only on the route: re-planning a trip with another departure, interval or rest
+    setting gets the same routes from the routing cache, so the result is reused. The route
+    itself is the key, so a changed route is never served stale work.
+    """
+    seg_miles = segment_miles(raw.points)
+    seconds = cap_segment_seconds(seg_miles, raw.segment_seconds, max_mph)
+    track = RouteTrack(raw.points, cumulative(seg_miles), cumulative(seconds))
+    return _PreparedRoute(track, simplify(track.points, SIMPLIFY_TOLERANCE_MI))
 
 
 @dataclass(frozen=True)
@@ -133,11 +157,6 @@ class TripService:
             )
         return self.geocoding.resolve(place.text, field=field)
 
-    def _track(self, raw: RawRoute) -> RouteTrack:
-        seg_miles = [haversine_mi(a, b) for a, b in zip(raw.points, raw.points[1:], strict=False)]
-        seconds = cap_segment_seconds(seg_miles, raw.segment_seconds, self.config.max_mph)
-        return RouteTrack(raw.points, cumulative(seg_miles), cumulative(seconds))
-
     # --- plan -----------------------------------------------------------------------------
 
     def plan(self, req: PlanInput) -> dict[str, Any]:
@@ -171,19 +190,20 @@ class TripService:
         routing = self.routing.get_routes(origin.point, destination.point, gross_weight_lb=gross_lb)
         notices.extend(routing.warnings)
 
-        tracks = [(raw, self._track(raw)) for raw in routing.routes]
-        if tracks[0][1].length_mi > self.config.max_trip_mi:
+        prepared = [(raw, _prepare(raw, self.config.max_mph)) for raw in routing.routes]
+        if prepared[0][1].track.length_mi > self.config.max_trip_mi:
             raise ApiError(
                 "TRIP_TOO_LONG",
                 f"Trips are limited to {self.config.max_trip_mi:,.0f} miles; this one is "
-                f"{tracks[0][1].length_mi:,.0f}.",
+                f"{prepared[0][1].track.length_mi:,.0f}.",
             )
-        tracks = [(raw, t) for raw, t in tracks if t.length_mi <= self.config.max_trip_mi]
+        prepared = [(raw, p) for raw, p in prepared if p.track.length_mi <= self.config.max_trip_mi]
 
         policy: HosPolicy = rules.hos if req.apply_hos else NO_HOS
         departure = req.departure.timestamp()
         plans: list[_RoutePlan] = []
-        for route_id, (raw, track) in zip(ROUTE_IDS, tracks, strict=False):
+        for route_id, (raw, prep) in zip(ROUTE_IDS, prepared, strict=False):
+            track = prep.track
             checkpoints = sample_checkpoints(track, req.interval_mi)
             plans.append(_RoutePlan(
                 route_id=route_id,
@@ -194,7 +214,7 @@ class TripService:
                 stops=hos_stops(track.total_drive_s, policy),
                 total_seconds=elapsed_seconds(track.total_drive_s, policy),
                 policy=policy,
-                keep=simplify(track.points, SIMPLIFY_TOLERANCE_MI),
+                keep=prep.keep,
             ))  # fmt: skip
 
         positions = [cp.position for p in plans for cp in p.checkpoints]

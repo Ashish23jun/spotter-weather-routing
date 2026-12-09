@@ -11,6 +11,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- A plan spent about 3 s of its own work on Render's free tier (a tenth of a CPU), even with
+  routes and weather cached: mostly simplifying routes of ~10,000 points. Simplification and
+  segment lengths now run without calls in their inner loops, cached points read back twice as
+  fast, and each route's processed geometry is reused when a trip is planned again. Results are
+  identical; the work dropped from about 150 ms to 40–80 ms on a laptop.
 - Place search took about 3.5 s every few minutes while Photon was down: each time its circuit
   breaker reopened, a search waited out Photon's 2.5 s timeout before Geoapify answered. With a
   Geoapify key, Geoapify is now asked first (about 1 s), and Photon only if it fails.

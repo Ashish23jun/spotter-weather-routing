@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import re
-from collections import defaultdict
 from typing import Any
 
 from core.http import HttpClient, UpstreamRejectedError, UpstreamUnavailableError
+from modules.routing.names import latin_name, top_roads
 from modules.routing.types import DistanceLimitError, NoRouteError, RawRoute
 from modules.shared.geo import LatLon, decode_polyline, haversine_mi
 
@@ -39,12 +39,13 @@ def _segment_seconds(
 
 
 def main_roads(maneuvers: list[dict[str, Any]], top: int = 2) -> str:
-    lengths: defaultdict[str, float] = defaultdict(float)
-    for m in maneuvers:
-        for name in m.get("street_names") or []:
-            lengths[_DIRECTION_SUFFIX.sub("", name)] += float(m.get("length", 0))
-    ranked = sorted(lengths.items(), key=lambda item: -item[1])  # stable: first seen wins ties
-    return " / ".join(name for name, _ in ranked[:top])
+    """The longest roads by length. Valhalla lists a road's names and numbers together, so a
+    road named only in another script still shows by its number (`modules.routing.names`)."""
+    return top_roads(
+        (latin_name(_DIRECTION_SUFFIX.sub("", name)), float(m.get("length", 0)))
+        for m in maneuvers
+        for name in m.get("street_names") or []
+    )
 
 
 def parse_trip(trip: dict[str, Any]) -> RawRoute:

@@ -197,3 +197,30 @@ def test_osrm_request_shape() -> None:
     )
     assert url.params["alternatives"] == "false"
     assert url.params["continue_straight"] == "true"
+
+
+def test_osrm_main_roads_rank_steps_by_distance_and_read_local_names_by_number() -> None:
+    step = lambda name, ref, km: {"name": name, "ref": ref, "distance": km * 1000}  # noqa: E731
+    route = {
+        "legs": [
+            {
+                "summary": "جاده هرات-قندهار, د کندهار - هرات لويه لار",
+                "steps": [
+                    step("جاده هرات-قندهار", "NH0102", 443),
+                    step("د کندهار - هرات لويه لار", "NH0102", 106),
+                    step("Bundelkhand Expressway बुंदेलखंड एक्सप्रेसवे", "NH30;AH1", 200),
+                    step("بلوار", None, 300),  # no number: left out
+                    step("", None, 900),
+                ],
+            }
+        ]
+    }
+    assert osrm.main_roads(route) == "NH0102 / Bundelkhand Expressway"
+
+
+def test_valhalla_main_roads_skip_names_in_other_scripts() -> None:
+    maneuvers = [
+        {"street_names": ["جاده هرات-قندهار", "NH0102"], "length": 400},
+        {"street_names": ["Yamuna Expressway यमुना एक्सप्रेसवे"], "length": 100},
+    ]
+    assert valhalla.main_roads(maneuvers) == "NH0102 / Yamuna Expressway"

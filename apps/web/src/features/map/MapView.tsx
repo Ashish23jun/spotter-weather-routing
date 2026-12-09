@@ -11,7 +11,7 @@ import {
 } from 'react-map-gl/maplibre'
 
 import { currentLocation, locationAlreadyAllowed } from '../../lib/geolocation'
-import { type MapStyleId, isBusyStyle, mapStyleUrl } from '../../lib/mapStyles'
+import { type MapStyleId, isBusyStyle } from '../../lib/mapStyles'
 import { useUnits } from '../../lib/units'
 import type { HeatmapField } from '../heatmap/heatmap'
 import { HeatmapLayers } from '../heatmap/HeatmapLayers'
@@ -27,6 +27,7 @@ import { INTERACTIVE_LAYERS } from './layerStyle'
 import { PlanLayers } from './PlanLayers'
 import { PlaceMarkers } from './PlaceMarkers'
 import { PlanMarkers } from './PlanMarkers'
+import { useMapStyle } from './useMapStyle'
 import './map.css'
 
 /** The whole world (design doc D-11); the map moves to the user once they share their location. */
@@ -98,6 +99,9 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
   // The last style that finished rendering. Errors while the selected style hasn't yet mean
   // the base map is missing; later ones are single tiles MapLibre fetches again on the next move.
   const renderedStyle = useRef<MapStyleId | null>(null)
+  // The style, with its labels in the user's language. Until the first arrives the map is blank.
+  const style = useMapStyle(styleId)
+  const basemapFailed = failure === 'basemap' || style.isError
 
   const geo = useMemo(() => (plan ? planGeoJson(plan) : null), [plan])
   const checkpoints = useMemo(() => {
@@ -224,7 +228,7 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
       key={attempt}
       ref={mapRef}
       initialViewState={INITIAL_VIEW}
-      mapStyle={mapStyleUrl(styleId)}
+      mapStyle={style.data?.style}
       style={{ width: '100%', height: '100%' }}
       attributionControl={{ compact: true }}
       dragRotate={false}
@@ -241,7 +245,7 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
       // Idle: everything for the current style has rendered. (A style switch is applied as a
       // diff, which fires no `style.load`, so that event can't be used here.)
       onIdle={() => {
-        renderedStyle.current = styleId
+        if (style.data?.id === styleId) renderedStyle.current = styleId
       }}
       onMoveEnd={(e) => {
         const { lng, lat } = e.target.getCenter()
@@ -263,11 +267,9 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
           .catch(() => {}) // a silent attempt: the "My location" button reports problems
       }}
       onError={(e) => {
-        const url = (e.error as { url?: unknown } | undefined)?.url
         if (!e.target)
           setFailure('unsupported') // the map could not be created at all
-        else if (renderedStyle.current !== styleId || url === mapStyleUrl(styleId))
-          setFailure('basemap')
+        else if (renderedStyle.current !== styleId) setFailure('basemap')
       }}
     >
       <NavigationControl position="top-right" showCompass={false} />
@@ -312,13 +314,14 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
           {hovered && <CheckpointTooltip checkpoint={hovered.checkpoint} />}
         </>
       )}
-      {failure === 'basemap' && (
+      {basemapFailed && (
         <div className="map-notice" role="alert">
           <span>The base map couldn't load. Check your connection; the planner still works.</span>
           <button
             type="button"
             onClick={() => {
               setFailure(null)
+              if (style.isError) void style.refetch()
               setAttempt((a) => a + 1)
             }}
           >

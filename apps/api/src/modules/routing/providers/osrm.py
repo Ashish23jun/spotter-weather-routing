@@ -6,6 +6,7 @@ from itertools import pairwise
 from typing import Any
 
 from core.http import HttpClient, UpstreamRejectedError, UpstreamUnavailableError
+from modules.routing.names import latin_name, road_label, top_roads
 from modules.routing.types import NoRouteError, RawRoute
 from modules.shared.geo import LatLon, decode_polyline, haversine_mi
 
@@ -16,12 +17,20 @@ MAX_SNAP_M = 5000
 
 
 def main_roads(route: dict[str, Any], top: int = 2) -> str:
+    """The longest roads by distance, named readably (`modules.routing.names`)."""
+    steps = [step for leg in route.get("legs", []) for step in leg.get("steps") or []]
+    if steps:
+        return top_roads(
+            (road_label(step.get("name"), step.get("ref")), float(step.get("distance", 0)))
+            for step in steps
+        )
+    # No steps: the legs' summaries, which list each leg's main roads (names only).
     names: list[str] = []
     for leg in route.get("legs", []):
         for name in (leg.get("summary") or "").split(","):
-            name = name.strip()
-            if name and name not in names:
-                names.append(name)
+            label = latin_name(name)
+            if label and label not in names:
+                names.append(label)
     return " / ".join(names[:top])
 
 
@@ -60,7 +69,7 @@ class OsrmProvider:
             "overview": "full",
             "geometries": "polyline6",
             "annotations": "duration,distance",
-            "steps": "true",  # fills leg summaries with road names
+            "steps": "true",  # road names and numbers, for the "via" label
             "alternatives": str(alternates) if via is None and alternates else "false",
         }
         if via is not None:

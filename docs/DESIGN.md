@@ -150,6 +150,7 @@ Each requirement lists acceptance criteria (**AC**) that we test against.
 
 ### FR-9 Map styles
 - A style switcher offers the five OpenFreeMap styles: **Positron (default)**, Bright, Liberty, Dark and Fiord.
+- Every place and road name is shown in **one language**: the browser's language, then English, then a Latin transliteration, then the local name. The styles as published print the Latin and local names together ("Damascus دمشق"), so a trip across borders changed script in every country. The vector tiles carry names in about 80 languages; the app fetches each style once and rewrites its name labels (`lib/mapLabels.ts`). Road-number shields are left as they are.
 - **AC:** switching style keeps all overlays and the slider position, and makes no API calls.
 
 ---
@@ -570,6 +571,8 @@ Response (abbreviated):
   "warnings": []
 }
 ```
+
+`via` names the route's two longest roads in a form anyone can read: the Latin-script part of a road's name ("Bundelkhand Expressway बुंदेलखंड एक्सप्रेसवे" → "Bundelkhand Expressway"), otherwise its number ("NH0102"; bare digits as "Road 44"). A road with neither is left out, and `via` is empty when none remain (`modules/routing/names.py`).
 
 `criterion` is the first rule of §6.5 that separated the winner from the runner-up (`no_travel_mi`, `severe_mi`, `high_mi`, `avg_risk`, `total_seconds`, `distance_mi`), or `only_route` / `identical`. `heatmap_grid` is `null` (with a `HEATMAP_UNAVAILABLE` warning) only if the corridor cannot fit the node cap even at 2°.
 

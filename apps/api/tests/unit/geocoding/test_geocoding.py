@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from django.core.cache import cache as django_cache
+from pytest_django.fixtures import Settings
 
 from core.exceptions import ApiError
 from core.http import UpstreamTimeoutError
@@ -416,3 +417,25 @@ def test_nominatim_spaces_requests_a_second_apart(monkeypatch: pytest.MonkeyPatc
     assert place is not None
     assert place.label == "Austin, TX"
     assert client.calls[0][1]["format"] == "jsonv2"
+
+
+@pytest.mark.parametrize(
+    ("key", "order"),
+    [
+        ("test-key", ["Geoapify", "Photon", "Open-Meteo geocoding"]),
+        ("", ["Photon", "Open-Meteo geocoding"]),
+    ],
+)
+def test_search_order_puts_geoapify_first_when_keyed(
+    settings: Settings, key: str, order: list[str]
+) -> None:
+    # With a key, Geoapify answers first, so a Photon outage costs a search nothing (D-19).
+    from config import services
+
+    settings.PROVIDERS = {**settings.PROVIDERS, "GEOAPIFY_API_KEY": key}
+    services.geocoding_service.cache_clear()
+    try:
+        names = [g.name for g in services.geocoding_service().geocoders]
+    finally:
+        services.geocoding_service.cache_clear()
+    assert names == order

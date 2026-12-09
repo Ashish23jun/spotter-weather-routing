@@ -11,6 +11,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Place search took about 3.5 s every few minutes while Photon was down: each time its circuit
+  breaker reopened, a search waited out Photon's 2.5 s timeout before Geoapify answered. With a
+  Geoapify key, Geoapify is now asked first (about 1 s), and Photon only if it fails.
 - A few seconds of 503s from Open-Meteo failed the whole plan ("A data service is unavailable"),
   because its retries were only 0.3 s and 0.6 s apart. Weather requests now retry three times,
   about 1, 2 and 4 s apart, before giving up.

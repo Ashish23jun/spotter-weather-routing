@@ -52,15 +52,15 @@ def _client(
 @cache
 def geocoding_service() -> GeocodingService:
     photon = PhotonGeocoder(_client("Photon", "PHOTON_URL", PHOTON_TIMEOUT_S, retries=0))
-    search: list[Geocoder] = [photon]
-    if settings.PROVIDERS["GEOAPIFY_API_KEY"]:
-        geoapify = _client("Geoapify", "GEOAPIFY_URL", GEOAPIFY_TIMEOUT_S, retries=0)
-        search.append(GeoapifyGeocoder(geoapify, settings.PROVIDERS["GEOAPIFY_API_KEY"]))
-    search.append(
-        OpenMeteoGeocoder(
-            _client("Open-Meteo geocoding", "OPEN_METEO_GEOCODING_URL", GEOCODING_TIMEOUT_S)
-        )
+    open_meteo = OpenMeteoGeocoder(
+        _client("Open-Meteo geocoding", "OPEN_METEO_GEOCODING_URL", GEOCODING_TIMEOUT_S)
     )
+    search: list[Geocoder] = [photon, open_meteo]
+    if settings.PROVIDERS["GEOAPIFY_API_KEY"]:
+        # With a key, Geoapify goes first: it answers in about a second, while the public
+        # Photon has had long outages, each costing a search its 2.5 s timeout (D-19).
+        geoapify = _client("Geoapify", "GEOAPIFY_URL", GEOAPIFY_TIMEOUT_S, retries=0)
+        search.insert(0, GeoapifyGeocoder(geoapify, settings.PROVIDERS["GEOAPIFY_API_KEY"]))
     return GeocodingService(
         *search,
         reverse_geocoders=(

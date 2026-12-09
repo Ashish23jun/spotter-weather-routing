@@ -5,7 +5,7 @@ A **React + Django** web app that helps a truck driver choose the safest route, 
 the hour the truck will reach each point along them, and recommends one with a reason the
 driver can check.
 
-- **Live demo:** _added after the first Render deploy_ (free tier: the first visit after a quiet
+- **Live demo:** https://spotter-weather-routing-p0hk.onrender.com (free tier: the first visit after a quiet
   spell takes about 50 s to wake the server)
 - **Walkthrough video:** _added after recording_ ([script](docs/loom-script.md))
 - **Design doc:** [docs/DESIGN.md](docs/DESIGN.md) · **Decision records:**

@@ -1,0 +1,24 @@
+# Render blueprint (design doc §18). New → Blueprint on render.com, pick this repository.
+# One Docker web service: Django + Gunicorn, serving the built React app from the same origin.
+services:
+  - type: web
+    name: spotter-weather-routing
+    runtime: docker
+    plan: free
+    dockerfilePath: ./infra/docker/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/health/
+    autoDeploy: true
+    envVars:
+      # Generated once by Render and kept across deploys. Nothing is signed with it (no
+      # sessions or forms), but Django refuses to start without one when DEBUG is off.
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: '0'
+      # The public *.onrender.com host is added from RENDER_EXTERNAL_HOSTNAME; list a custom
+      # domain here if one is attached.
+      - key: ALLOWED_HOSTS
+        value: localhost,127.0.0.1
+      - key: LOG_LEVEL
+        value: INFO

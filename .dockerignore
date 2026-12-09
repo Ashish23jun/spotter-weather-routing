@@ -1,0 +1,22 @@
+# Keep the build context small and free of local state (infra/docker/Dockerfile).
+.git
+.github
+.claude
+.venv
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.ruff_cache
+.coverage
+htmlcov
+apps/web/dist
+apps/api/staticfiles
+**/*.tsbuildinfo
+coverage
+.env
+.env.*
+!.env.example
+.DS_Store
+docs

@@ -1,0 +1,16 @@
+# The production image on this machine: `make docker`, then open http://localhost:8000.
+# Same container as on Render; plain HTTP, so the HTTPS redirect and HSTS are off.
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+    image: spotter-weather-routing
+    ports:
+      - '8000:8000'
+    environment:
+      DEBUG: '0'
+      DJANGO_SECRET_KEY: local-docker-only
+      ALLOWED_HOSTS: localhost,127.0.0.1
+      SECURE_SSL_REDIRECT: '0'
+      SECURE_HSTS_SECONDS: '0'

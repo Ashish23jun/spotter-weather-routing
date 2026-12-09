@@ -20,7 +20,11 @@ from core.static import SHELL_CACHE_CONTROL
 )
 @api_view(["GET"])
 def health(_request: Request) -> Response:
-    """Liveness check. Never calls upstream providers (design doc §7.5)."""
+    """Liveness check. Never calls upstream providers (design doc §7.5).
+
+    In the running app `HealthCheckMiddleware` answers this path first, with the same body;
+    the view documents it in the OpenAPI schema.
+    """
     return Response({"status": "ok"})
 
 

@@ -30,6 +30,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- Production image (`infra/docker/Dockerfile`): Node builds the web app, Gunicorn runs Django
+  as a non-root user and WhiteNoise serves the pre-compressed build. `make docker` runs it
+  locally.
+- Render blueprint (`render.yaml`): one free Docker web service with a generated secret key; the
+  app trusts the host Render names. The health check answers probes before the host and HTTPS
+  checks.
+- README rewritten for reviewers: what the app does, how it decides, how to run and deploy it,
+  with screenshots. Decision records for D-1 to D-24 (`docs/decisions`) and a Loom walkthrough
+  script (`docs/loom-script.md`).
 - Phone layout as two screens: the trip form full screen with "Plan routes" pinned at the
   bottom, then the map full screen with a top bar (trip and Edit) and a pull-up sheet holding
   the verdict, route cards and checkpoint list (three heights; drag or tap the handle; Escape

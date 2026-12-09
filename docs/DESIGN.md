@@ -937,14 +937,16 @@ spotter-weather-routing/
 
 ## 18. Deployment
 
-- **One container:**
-  - Stage 1 builds the web app with Node.
-  - Stage 2 is Python 3.12-slim, with the built assets collected and served by WhiteNoise (with hashed filenames and long cache headers).
-  - Gunicorn serves Django.
-- **Host:** Render web service, defined in a `render.yaml` blueprint.
+- **One container** (`infra/docker/Dockerfile`, built from the repository root):
+  - Stage 1 builds the web app with Node 24 and pnpm.
+  - Stage 2 is Python 3.12-slim with the locked dependencies (uv). The built assets are pre-compressed (gzip + Brotli) at build time and served by WhiteNoise: hashed files as `immutable`, the HTML shell as `no-cache` (§7.1).
+  - Gunicorn serves Django: 2 workers × 4 threads, 120 s timeout (a cold plan waits on many forecasts). It runs as a non-root user.
+  - `make docker` builds and runs the same image locally (`infra/docker-compose.yml`, plain HTTP).
+- **Host:** Render web service, defined in the `render.yaml` blueprint at the repository root.
+  - Render generates `DJANGO_SECRET_KEY`; the app trusts the host Render names in `RENDER_EXTERNAL_HOSTNAME`, so a deploy needs no hand-written settings.
   - The free tier sleeps after inactivity, so the first request after idle takes about 50 s. The README says so, and we warm the app up before sharing the link or recording the Loom video.
-  - Any Docker host (Railway, Fly.io) works the same way.
-- **Health check:** `/api/health`.
+  - Any Docker host (Railway, Fly.io) works the same way, with `DJANGO_SECRET_KEY` and `ALLOWED_HOSTS` set.
+- **Health check:** `/api/v1/health/`. It is answered by the first middleware, before the host and HTTPS checks: a platform's probe may name the container by its internal address over plain HTTP, and would otherwise get a 400 or a redirect.
 - **Environment:** see §11.4. No secrets are required for the default configuration.
 
 ---
@@ -976,7 +978,7 @@ spotter-weather-routing/
 | M5 Heatmap + slider | `/heatmap`, GPU interpolation, playback, truck marker | Done: 0 requests on slider move (checked live); 0.5 ms per slider step; 87 web tests |
 | M6 Hardening | Edge cases (§13), accessibility pass, loading and error states, performance budgets checked | Done: §7.1 measured (JS budget revised); axe clean; 103 web tests |
 | M6b Worldwide | Worldwide places, nearby-first search, My location, pick on map, draggable pins, US/EU driving rules, no-road and truck-access handling, km/kg display (D-11 revised, D-22, D-23) | Done: live trips in the US, Europe and India; ocean crossings refused; 381 API and 120 web tests |
-| M7 Ship | Docker, Render deploy, README, decision records, Loom script | Hosted URL live; repo public |
+| M7 Ship | Docker, Render deploy, README, decision records, Loom script | Image built and checked locally (health probes, HTTPS redirect, Brotli assets, a live plan); README, 24 decision records and the Loom script written; repo public. Left: the first Render deploy and the recording |
 | M8 (optional) | AI briefing (§19) | Feature-flagged; tests for the fallback |
 
 ---
@@ -996,6 +998,8 @@ spotter-weather-routing/
 ---
 
 ## 22. Decision log
+
+Each decision has its own record, with context and consequences, in [`docs/decisions`](decisions/README.md).
 
 | ID | Decision | Reason |
 |---|---|---|

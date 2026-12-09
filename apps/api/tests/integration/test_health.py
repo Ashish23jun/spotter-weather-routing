@@ -8,13 +8,22 @@ def test_health_returns_ok(api_client: APIClient) -> None:
     response = api_client.get("/api/v1/health/")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
-    assert response.headers["X-Request-ID"]
+
+
+@override_settings(ALLOWED_HOSTS=["app.example.com"], SECURE_SSL_REDIRECT=True)
+def test_health_answers_probes_by_internal_address_over_http(api_client: APIClient) -> None:
+    # A platform's probe names the container by IP over plain HTTP (design doc §18).
+    response = api_client.get("/api/v1/health/", HTTP_HOST="10.0.0.5:8000")
+    assert response.status_code == 200
+    # Every other path still gets the host check.
+    assert api_client.get("/api/v1/schema/", HTTP_HOST="10.0.0.5:8000").status_code == 400
 
 
 def test_unknown_api_path_is_404_not_spa(api_client: APIClient) -> None:
     response = api_client.get("/api/v1/does-not-exist/")
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "NOT_FOUND"
+    assert response.headers["X-Request-ID"]
 
 
 def test_openapi_schema_is_served(api_client: APIClient) -> None:

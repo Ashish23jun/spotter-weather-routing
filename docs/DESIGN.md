@@ -250,7 +250,7 @@ Without rest stops, a 2,000-mile ETA would be off by more than 20 hours, and we 
 |---|---|---|---|---|
 | **US** (FMCSA property carriers; also Canada, Mexico and the rest of North America) | 11 h | 30 min after 8 h | 10 h | 80,000 lb |
 | **EU** (Regulation (EC) 561/2006, and the matching AETR rules across the rest of Europe) | 9 h | 45 min after 4.5 h | 11 h | 40 t (88,185 lb) |
-| **Elsewhere** | US rules, with a `RULES_ASSUMED` warning | | | 80,000 lb |
+| **Elsewhere** | US rules, with a `RULES_ASSUMED` warning | | | Not modeled: limits vary by country and axle count, so the plan names none. Above 80,000 lb gross it says `WEIGHT_LIMIT_UNKNOWN` (check the local limit) rather than borrowing the US one |
 
 The regions are coarse latitude/longitude boxes: they only have to tell continents apart. The brief's risk rules (§5) are the same everywhere.
 
@@ -577,11 +577,12 @@ Response (abbreviated):
 
 `criterion` is the first rule of §6.5 that separated the winner from the runner-up (`no_travel_mi`, `severe_mi`, `high_mi`, `avg_risk`, `total_seconds`, `distance_mi`), or `only_route` / `identical`. `heatmap_grid` is `null` (with a `HEATMAP_UNAVAILABLE` warning) only if the corridor cannot fit the node cap even at 2°.
 
-Warnings never block the plan:
+Warnings never block the plan. Each is `{code, message, gross_lb, limit_lb}`: the message is written in US units, and the weight notices also carry their numbers (`null` otherwise) so the app shows them in the units on screen (`features/planner/notices.ts`).
 
 | Code | When |
 |---|---|
 | `OVERWEIGHT` | Load + tare exceeds the region's legal gross weight: 80,000 lb in the US, 40 t in Europe (an overweight permit is required) |
+| `WEIGHT_LIMIT_UNKNOWN` | The trip starts outside the US and Europe, where no weight limit is modeled, and load + tare is over 80,000 lb: check the local limit (§6.3) |
 | `RULES_ASSUMED` | The trip starts outside the US and Europe, so rest breaks follow US rules (§6.3) |
 | `NO_TRUCK_PROFILE` | Trip longer than the truck router supports; OSRM car network used |
 | `NO_TRUCK_ROUTE` | No truck-legal road reaches an end point; OSRM car network used |
@@ -798,7 +799,7 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 | Free text not picked from the suggestions | Geocode on the server; use the top result; if none, `LOCATION_NOT_FOUND` |
 | Places with no road between them (across a sea), or a point far from any road | `NO_ROUTE`, saying why |
 | Point inside a truck-restricted city centre | Valhalla retried with a 1 km snap; failing that, OSRM with `NO_TRUCK_ROUTE` |
-| Trip starts outside the US and Europe | US rest rules, with `RULES_ASSUMED` |
+| Trip starts outside the US and Europe | US rest rules, with `RULES_ASSUMED`; no weight limit is claimed (`WEIGHT_LIMIT_UNKNOWN` above 80,000 lb gross) |
 | Location blocked, unavailable, timed out or on an insecure page | The field explains it; typing, picking on the map and suggestions still work |
 | Reverse geocoding fails | The point is kept and labelled by its coordinates |
 | Origin ≈ destination (< 1 mi) | `SAME_LOCATION` |

@@ -30,6 +30,8 @@ def test_rules_follow_the_origin(
 ) -> None:
     rules = rules_for(LatLon(lat, lon))
     assert (rules.region, rules.assumed) == (region, assumed)
+    # Only the rest rules are borrowed: no weight limit is claimed where none is modeled.
+    assert (rules.legal_gross_lb is None) == assumed
 
 
 def test_eu_rules_break_after_four_and_a_half_hours() -> None:

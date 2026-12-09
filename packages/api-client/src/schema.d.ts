@@ -204,7 +204,18 @@ export interface components {
         };
         Notice: {
             code: string;
+            /** @description In US units; a client may rebuild it from the numbers. */
             message: string;
+            /**
+             * Format: double
+             * @description Load plus truck, on weight notices; otherwise null.
+             */
+            gross_lb: number | null;
+            /**
+             * Format: double
+             * @description The legal gross weight it exceeds, on OVERWEIGHT; otherwise null.
+             */
+            limit_lb: number | null;
         };
         Place: {
             label: string;

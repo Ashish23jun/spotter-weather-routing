@@ -677,10 +677,23 @@
             "type": "string"
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "In US units; a client may rebuild it from the numbers."
+          },
+          "gross_lb": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "Load plus truck, on weight notices; otherwise null."
+          },
+          "limit_lb": {
+            "type": "number",
+            "format": "double",
+            "nullable": true,
+            "description": "The legal gross weight it exceeds, on OVERWEIGHT; otherwise null."
           }
         },
-        "required": ["code", "message"]
+        "required": ["code", "gross_lb", "limit_lb", "message"]
       },
       "Place": {
         "type": "object",

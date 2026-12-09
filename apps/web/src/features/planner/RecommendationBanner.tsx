@@ -1,4 +1,7 @@
-import type { Notice, Recommendation } from '@spotter/api-client'
+import type { Notice, PlanResponse, Recommendation } from '@spotter/api-client'
+
+import { useUnits } from '../../lib/units'
+import { noticeText } from './notices'
 
 const VERDICT: Record<
   Recommendation['verdict'],
@@ -54,13 +57,21 @@ export function RecommendationBanner({
 }
 
 /** Non-blocking warnings from the API (design doc §10.2). */
-export function Notices({ notices }: { notices: readonly Notice[] }) {
+export function Notices({
+  notices,
+  rules,
+}: {
+  notices: readonly Notice[]
+  /** Whose weight limit an OVERWEIGHT notice refers to. */
+  rules: PlanResponse['driving_rules']
+}) {
+  const units = useUnits()
   if (notices.length === 0) return null
   return (
     <ul className="notices" aria-label="Notes about this plan">
       {notices.map((n) => (
         <li key={n.code} className="notice">
-          {n.message}
+          {noticeText(n, units, rules)}
         </li>
       ))}
     </ul>

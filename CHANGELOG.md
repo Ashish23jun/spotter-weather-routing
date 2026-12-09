@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- The overweight warning on a trip outside the US and Europe (India, for one) applied the
+  80,000 lb US federal limit, and it was in pounds even with km/kg on screen. Such trips now
+  claim no limit: above 80,000 lb gross they ask the carrier to check the local one. The weight
+  notices carry their numbers and show in the units on screen ("38,555 kg").
 - Map labels changed script at every border (place names in English and the local script
   together, as in "Damascus دمشق"). The map now shows every name in the browser's language,
   falling back to English, on all five styles.

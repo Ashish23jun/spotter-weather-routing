@@ -183,7 +183,16 @@ class HeatmapGridSerializer(serializers.Serializer[dict[str, Any]]):
 
 class NoticeSerializer(serializers.Serializer[dict[str, Any]]):
     code = serializers.CharField()
-    message = serializers.CharField()
+    message = serializers.CharField(
+        help_text="In US units; a client may rebuild it from the numbers."
+    )
+    gross_lb = serializers.FloatField(
+        allow_null=True, help_text="Load plus truck, on weight notices; otherwise null."
+    )
+    limit_lb = serializers.FloatField(
+        allow_null=True,
+        help_text="The legal gross weight it exceeds, on OVERWEIGHT; otherwise null.",
+    )
 
 
 class PlanResponseSerializer(serializers.Serializer[dict[str, Any]]):

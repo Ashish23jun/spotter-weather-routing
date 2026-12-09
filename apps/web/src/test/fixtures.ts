@@ -126,7 +126,14 @@ export function planFixture(): PlanResponse {
       ranking: ['A', 'C', 'B'],
     },
     heatmap_grid: { step_deg: 0.25, nodes: [[-100, 40]] },
-    warnings: [{ code: 'OVERWEIGHT', message: 'Load plus truck exceeds 80,000 lb.' }],
+    warnings: [
+      {
+        code: 'OVERWEIGHT',
+        message: 'Load plus truck (85,000 lb) exceeds the 80,000 lb US federal limit.',
+        gross_lb: 85_000,
+        limit_lb: 80_000,
+      },
+    ],
   }
 }
 

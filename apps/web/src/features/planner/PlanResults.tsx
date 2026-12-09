@@ -39,7 +39,7 @@ export function PlanResults({
     <div className="results">
       {summaryAt === 'start' && summary}
       <RecommendationBanner recommendation={plan.recommendation} onWatchWeather={onWatchWeather} />
-      <Notices notices={plan.warnings} />
+      <Notices notices={plan.warnings} rules={plan.driving_rules} />
       <RouteCards plan={plan} selectedId={selected?.id ?? ''} onSelect={onSelect} />
       {summaryAt === 'end' && summary}
       {selected && <CheckpointTable route={selected} loadLb={plan.load_lb} />}

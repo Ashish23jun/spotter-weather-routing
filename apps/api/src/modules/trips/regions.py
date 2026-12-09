@@ -8,7 +8,9 @@ from the trip's origin, where the driver starts and whose rules a carrier plans 
   10 h off duty. Gross weight 80,000 lb.
 * **EU** (Regulation (EC) 561/2006, and the matching AETR rules across the rest of Europe):
   9 h driving a day, a 45 min break after 4.5 h, 11 h daily rest. Gross weight 40 t.
-* **Elsewhere:** no common standard, so the US rules are applied and the plan says so.
+* **Elsewhere:** no common standard, so the US rest rules are applied and the plan says so.
+  There is no weight limit to check against: limits outside these regions vary (often by axle
+  count), so the plan only notes a heavy truck and leaves the limit to the carrier.
 """
 
 from __future__ import annotations
@@ -20,6 +22,7 @@ from modules.shared.geo import LatLon
 from modules.trips.eta import HOUR, HosPolicy
 
 LB_PER_KG = 2.20462
+US_LEGAL_GROSS_LB = 80_000.0
 
 
 class RulesRegion(StrEnum):
@@ -31,8 +34,8 @@ class RulesRegion(StrEnum):
 class DrivingRules:
     region: RulesRegion
     hos: HosPolicy
-    legal_gross_lb: float
-    weight_limit_label: str
+    legal_gross_lb: float | None  # None where we don't model a limit
+    weight_limit_label: str | None
     assumed: bool  # the trip starts outside every region whose rules we model
 
 
@@ -40,7 +43,7 @@ US_RULES = DrivingRules(
     RulesRegion.US,
     HosPolicy(max_driving_s=11 * HOUR, break_after_s=8 * HOUR, break_s=0.5 * HOUR,
               rest_s=10 * HOUR),
-    legal_gross_lb=80_000,
+    legal_gross_lb=US_LEGAL_GROSS_LB,
     weight_limit_label="the 80,000 lb US federal limit",
     assumed=False,
 )  # fmt: skip
@@ -72,6 +75,5 @@ def rules_for(origin: LatLon) -> DrivingRules:
     if _inside(origin, _NORTH_AMERICA):
         return US_RULES
     return DrivingRules(
-        US_RULES.region, US_RULES.hos, US_RULES.legal_gross_lb, US_RULES.weight_limit_label,
-        assumed=True,
+        US_RULES.region, US_RULES.hos, legal_gross_lb=None, weight_limit_label=None, assumed=True
     )  # fmt: skip

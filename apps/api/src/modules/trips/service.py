@@ -37,7 +37,7 @@ from modules.trips.eta import (
     hos_stops,
 )
 from modules.trips.heatmap import build_grid, validate_nodes
-from modules.trips.regions import rules_for
+from modules.trips.regions import US_LEGAL_GROSS_LB, rules_for
 from modules.trips.segments import risk_segments
 from modules.weather.codes import describe
 from modules.weather.sampling import (
@@ -53,6 +53,9 @@ ROUTE_IDS = ("A", "B", "C")
 SAME_LOCATION_MI = 1.0
 SIMPLIFY_TOLERANCE_MI = 0.02  # ~30 m: invisible at any zoom a trip is viewed at
 HEATMAP_HOURS = 48
+# Where we model no weight limit, a truck heavier than the lowest one we do model (the US
+# 80,000 lb) gets a note to check the local limit, without claiming it is over.
+HEAVY_TRUCK_LB = US_LEGAL_GROSS_LB
 
 
 @dataclass(frozen=True)
@@ -153,11 +156,20 @@ class TripService:
         notices: list[Notice] = []
         rules = rules_for(origin.point)
         gross_lb = req.load_lb + self.config.tare_lb
-        if gross_lb > rules.legal_gross_lb:
+        if rules.legal_gross_lb is not None and gross_lb > rules.legal_gross_lb:
             notices.append(Notice(
                 "OVERWEIGHT",
                 f"Load plus truck ({gross_lb:,.0f} lb) exceeds {rules.weight_limit_label}; "
                 "an overweight permit is required.",
+                gross_lb=gross_lb,
+                limit_lb=rules.legal_gross_lb,
+            ))  # fmt: skip
+        elif rules.legal_gross_lb is None and gross_lb > HEAVY_TRUCK_LB:
+            notices.append(Notice(
+                "WEIGHT_LIMIT_UNKNOWN",
+                f"Load plus truck is {gross_lb:,.0f} lb. We don't know the legal weight limit "
+                "where this trip starts; check whether it needs an overweight permit.",
+                gross_lb=gross_lb,
             ))  # fmt: skip
         if rules.assumed and req.apply_hos:
             notices.append(Notice(
@@ -242,7 +254,15 @@ class TripService:
             "routes": sorted(route_payloads, key=lambda r: r["id"]),
             "recommendation": self._recommendation_payload(rec),
             "heatmap_grid": heatmap_grid,
-            "warnings": [{"code": n.code, "message": n.message} for n in notices],
+            "warnings": [
+                {
+                    "code": n.code,
+                    "message": n.message,
+                    "gross_lb": n.gross_lb,
+                    "limit_lb": n.limit_lb,
+                }
+                for n in notices
+            ],
         }
 
     def _check_weather_budget(self, positions: list[LatLon], interval_mi: int) -> None:

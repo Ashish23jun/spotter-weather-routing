@@ -215,7 +215,10 @@ def test_overweight_and_fewer_routes_are_warnings(api_client: APIClient, world: 
     world.routes = [STRAIGHT]
     body = _plan(api_client, load_lb=50_000).json()
     assert [w["code"] for w in body["warnings"]] == ["OVERWEIGHT", "FEWER_ROUTES"]
-    assert "80,000 lb US federal limit" in body["warnings"][0]["message"]
+    overweight = body["warnings"][0]
+    assert "80,000 lb US federal limit" in overweight["message"]
+    assert (overweight["gross_lb"], overweight["limit_lb"]) == (85_000, 80_000)
+    assert body["warnings"][1]["gross_lb"] is None
     assert body["recommendation"]["criterion"] == "only_route"
     assert body["driving_rules"] == "US"
 
@@ -246,6 +249,22 @@ def test_eu_weight_limit_is_40_tonnes(api_client: APIClient, world: World) -> No
     assert "OVERWEIGHT" not in [w["code"] for w in body["warnings"]]
     body = _plan(api_client, origin=BERLIN, load_lb=60_000).json()  # 95,000 lb gross
     assert "40 t" in body["warnings"][0]["message"]
+    assert round(body["warnings"][0]["limit_lb"]) == 88_185
+
+
+PUNE = {"text": "Pune, India", "lat": 18.52, "lon": 73.86}
+
+
+def test_no_us_weight_limit_outside_modeled_regions(api_client: APIClient, world: World) -> None:
+    # 85,000 lb gross is over the US limit, but India's limit isn't modeled: no OVERWEIGHT.
+    body = _plan(api_client, origin=PUNE, load_lb=50_000).json()
+    codes = [w["code"] for w in body["warnings"]]
+    assert "OVERWEIGHT" not in codes
+    heavy = body["warnings"][codes.index("WEIGHT_LIMIT_UNKNOWN")]
+    assert (heavy["gross_lb"], heavy["limit_lb"]) == (85_000, None)
+    assert "US" not in heavy["message"]
+    light = _plan(api_client, origin=PUNE, load_lb=40_000).json()  # 75,000 lb gross
+    assert "WEIGHT_LIMIT_UNKNOWN" not in [w["code"] for w in light["warnings"]]
 
 
 def test_elsewhere_the_us_rules_are_applied_and_said(api_client: APIClient, world: World) -> None:

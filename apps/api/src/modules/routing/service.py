@@ -30,6 +30,9 @@ UPSTREAM_ERRORS = (UpstreamUnavailableError, UpstreamTimeoutError, UpstreamRejec
 class Notice:
     code: str
     message: str
+    # Weight notices also carry their numbers, so a client can show them in its own units.
+    gross_lb: float | None = None
+    limit_lb: float | None = None
 
 
 @dataclass(frozen=True)

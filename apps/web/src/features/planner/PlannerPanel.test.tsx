@@ -101,7 +101,9 @@ describe('PlannerPanel', () => {
       await screen.findByRole('heading', { name: 'Take Route A: clear conditions' }),
     ).toBeInTheDocument()
     expect(screen.getByText('0 Severe miles vs 25.0 on Route B')).toBeInTheDocument()
-    expect(screen.getByText('Load plus truck exceeds 80,000 lb.')).toBeInTheDocument()
+    expect(
+      screen.getByText(/Load plus truck \(85,000 lb\) is over the US federal limit of 80,000 lb/),
+    ).toBeInTheDocument()
     expect(sent).toMatchObject({
       origin: { text: 'Dallas, TX' },
       load_lb: 42_000,
@@ -267,6 +269,9 @@ describe('PlannerPanel', () => {
     expect(sent.load_lb).toBeCloseTo(44_092.45, 2)
     expect(sent.interval_mi).toBe(25)
     expect(screen.getByRole('columnheader', { name: 'Km' })).toBeInTheDocument()
+    expect(
+      screen.getByText(/Load plus truck \(38,555 kg\) is over the US federal limit of 36,287 kg/),
+    ).toBeInTheDocument()
   })
 
   it('keeps a typed load in the unit it was typed in when the units change', async () => {

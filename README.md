@@ -144,9 +144,8 @@ docs/                  Design doc, decision records, Loom script, screenshots
 - Truck tare weight is 35,000 lb (a tractor with a 53′ trailer); speed is capped at 65 mph.
 - The driver starts fresh. Only the daily driving, break and rest limits are modeled; the
   weekly cycle can't bind on trips under 3,500 miles.
-- Weight limits are checked in the US (80,000 lb) and Europe (40 t). Elsewhere the plan names no
-  limit and asks the carrier to check the local one, and rest breaks follow US rules, with a
-  note.
+- Weight limits are checked in the US (80,000 lb) and Europe (40 t); elsewhere none is checked.
+  Rest breaks outside the US and Europe follow US rules, and the plan says so.
 - The public Valhalla server routes trips up to 930 miles in a straight line; longer trips use
   OSRM's car network, flagged on the plan. A self-hosted Valhalla removes the cap
   (`VALHALLA_URL`).

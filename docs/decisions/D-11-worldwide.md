@@ -13,7 +13,7 @@ provider is worldwide.
 Accept trips anywhere. Rest rules follow the region where the trip starts: US (FMCSA, also used
 across North America), EU (Regulation (EC) 561/2006 and AETR across Europe), and elsewhere the US
 rules with a `RULES_ASSUMED` warning. The legal gross weight is checked only where it is modeled
-(US, EU); elsewhere a heavy truck gets `WEIGHT_LIMIT_UNKNOWN` instead of a borrowed limit. The
+(US, EU); elsewhere none is checked, rather than borrowing the US limit. The
 brief's risk thresholds stay as written, and the display can be metric (D-23).
 
 ## Consequences

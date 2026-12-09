@@ -28,21 +28,6 @@ describe('noticeText', () => {
     expect(text(us, unitsFor('metric'), 'US')).toContain('over the US federal limit of 36,287 kg')
   })
 
-  it("names no limit where the region's isn't known", () => {
-    const heavy: Notice = {
-      code: 'WEIGHT_LIMIT_UNKNOWN',
-      message: 'Load plus truck is 85,000 lb.',
-      gross_lb: 85_000,
-      limit_lb: null,
-    }
-    const shown = text(heavy, unitsFor('metric'), 'US')
-    expect(shown).toBe(
-      "Load plus truck is 38,555 kg. We don't know the legal weight limit where this trip " +
-        'starts; check whether it needs an overweight permit.',
-    )
-    expect(shown).not.toMatch(/US|lb/)
-  })
-
   it('passes other notices through as the API wrote them', () => {
     const notice: Notice = {
       code: 'FEWER_ROUTES',

@@ -256,16 +256,11 @@ def test_eu_weight_limit_is_40_tonnes(api_client: APIClient, world: World) -> No
 PUNE = {"text": "Pune, India", "lat": 18.52, "lon": 73.86}
 
 
-def test_no_us_weight_limit_outside_modeled_regions(api_client: APIClient, world: World) -> None:
-    # 85,000 lb gross is over the US limit, but India's limit isn't modeled: no OVERWEIGHT.
+def test_no_weight_claim_outside_modeled_regions(api_client: APIClient, world: World) -> None:
+    # 85,000 lb gross is over the US limit, but India's limit isn't modeled: nothing is said.
     body = _plan(api_client, origin=PUNE, load_lb=50_000).json()
-    codes = [w["code"] for w in body["warnings"]]
-    assert "OVERWEIGHT" not in codes
-    heavy = body["warnings"][codes.index("WEIGHT_LIMIT_UNKNOWN")]
-    assert (heavy["gross_lb"], heavy["limit_lb"]) == (85_000, None)
-    assert "US" not in heavy["message"]
-    light = _plan(api_client, origin=PUNE, load_lb=40_000).json()  # 75,000 lb gross
-    assert "WEIGHT_LIMIT_UNKNOWN" not in [w["code"] for w in light["warnings"]]
+    assert [w["gross_lb"] for w in body["warnings"]] == [None] * len(body["warnings"])
+    assert "OVERWEIGHT" not in [w["code"] for w in body["warnings"]]
 
 
 def test_elsewhere_the_us_rules_are_applied_and_said(api_client: APIClient, world: World) -> None:

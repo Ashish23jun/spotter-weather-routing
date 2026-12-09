@@ -10,7 +10,7 @@ from the trip's origin, where the driver starts and whose rules a carrier plans 
   9 h driving a day, a 45 min break after 4.5 h, 11 h daily rest. Gross weight 40 t.
 * **Elsewhere:** no common standard, so the US rest rules are applied and the plan says so.
   There is no weight limit to check against: limits outside these regions vary (often by axle
-  count), so the plan only notes a heavy truck and leaves the limit to the carrier.
+  count), so none is checked and none is claimed.
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from modules.shared.geo import LatLon
 from modules.trips.eta import HOUR, HosPolicy
 
 LB_PER_KG = 2.20462
-US_LEGAL_GROSS_LB = 80_000.0
 
 
 class RulesRegion(StrEnum):
@@ -43,7 +42,7 @@ US_RULES = DrivingRules(
     RulesRegion.US,
     HosPolicy(max_driving_s=11 * HOUR, break_after_s=8 * HOUR, break_s=0.5 * HOUR,
               rest_s=10 * HOUR),
-    legal_gross_lb=US_LEGAL_GROSS_LB,
+    legal_gross_lb=80_000,
     weight_limit_label="the 80,000 lb US federal limit",
     assumed=False,
 )  # fmt: skip

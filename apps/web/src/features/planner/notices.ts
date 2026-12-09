@@ -24,11 +24,5 @@ export function noticeText(
       `${units.weight(limit)}; an overweight permit is required.`
     )
   }
-  if (code === 'WEIGHT_LIMIT_UNKNOWN' && gross != null) {
-    return (
-      `Load plus truck is ${units.weight(gross)}. We don't know the legal weight limit where ` +
-      `this trip starts; check whether it needs an overweight permit.`
-    )
-  }
   return notice.message
 }

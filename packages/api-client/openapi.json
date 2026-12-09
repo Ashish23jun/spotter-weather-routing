@@ -531,9 +531,13 @@
             "items": {
               "$ref": "#/components/schemas/Place"
             }
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "Street and address search is down: only cities and towns were searched."
           }
         },
-        "required": ["results"]
+        "required": ["limited", "results"]
       },
       "Health": {
         "type": "object",

@@ -133,6 +133,9 @@ PROVIDERS = {
     "OPEN_METEO_GEOCODING_URL": env_str(
         "OPEN_METEO_GEOCODING_URL", default="https://geocoding-api.open-meteo.com"
     ),
+    # Optional street search while Photon is failing (free key, 3,000 requests a day).
+    "GEOAPIFY_URL": env_str("GEOAPIFY_URL", default="https://api.geoapify.com"),
+    "GEOAPIFY_API_KEY": env_str("GEOAPIFY_API_KEY", default=""),
     "USER_AGENT": env_str(
         "UPSTREAM_USER_AGENT", default="weather-aware-truck-routing/1.0 (assessment demo)"
     ),

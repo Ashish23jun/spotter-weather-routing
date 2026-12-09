@@ -39,7 +39,7 @@ beforeEach(() => {
     'fetch',
     vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input)
-      if (url.startsWith('/api/v1/geocode/')) return jsonResponse({ results: [] })
+      if (url.startsWith('/api/v1/geocode/')) return jsonResponse({ results: [], limited: false })
       if (url.startsWith('/api/v1/reverse-geocode/'))
         return jsonResponse({
           label: 'Connaught Place, New Delhi, India',

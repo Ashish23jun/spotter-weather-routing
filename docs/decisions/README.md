@@ -24,7 +24,7 @@ truth for the rules themselves; these records explain why.
 | [D-16](D-16-load-rules-as-written.md) | Apply the load rules as written | Accepted |
 | [D-17](D-17-long-trips-use-osrm.md) | Trips over 930 mi use OSRM, flagged as not truck-aware | Accepted |
 | [D-18](D-18-refuse-over-weather-budget.md) | Refuse plans over the weather budget | Accepted |
-| [D-19](D-19-geocoding-fallback-breaker.md) | Geocoding falls back to Open-Meteo, with a circuit breaker on Photon | Accepted |
+| [D-19](D-19-geocoding-fallback-breaker.md) | Geocoding falls back to Geoapify, then Open-Meteo, with circuit breakers | Accepted, revised |
 | [D-20](D-20-429-fails-fast.md) | A 429 fails fast | Accepted |
 | [D-21](D-21-heatmap-crossfade-layers.md) | Animate the heatmap by cross-fading hourly layers | Accepted |
 | [D-22](D-22-shared-trip-draft.md) | Trip places live in a shared draft | Accepted |

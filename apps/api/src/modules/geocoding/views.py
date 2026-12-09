@@ -41,6 +41,9 @@ class GeocodeQuerySerializer(serializers.Serializer[dict[str, Any]]):
 
 class GeocodeResponseSerializer(serializers.Serializer[dict[str, Any]]):
     results = PlaceSerializer(many=True)
+    limited = serializers.BooleanField(
+        help_text="Street and address search is down: only cities and towns were searched."
+    )
 
 
 class ReverseGeocodeQuerySerializer(serializers.Serializer[dict[str, Any]]):
@@ -62,11 +65,14 @@ class GeocodeView(APIView):
         query = GeocodeQuerySerializer(data=request.query_params)
         query.is_valid(raise_exception=True)
         data = query.validated_data
-        places = services.geocoding_service().search(
+        found = services.geocoding_service().search_result(
             data["q"], limit=data["limit"], near=_point(data)
         )
         return Response(
-            {"results": [{"label": p.label, "lat": p.lat, "lon": p.lon} for p in places]}
+            {
+                "results": [{"label": p.label, "lat": p.lat, "lon": p.lon} for p in found.places],
+                "limited": found.limited,
+            }
         )
 
 

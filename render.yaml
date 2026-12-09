@@ -22,3 +22,7 @@ services:
         value: localhost,127.0.0.1
       - key: LOG_LEVEL
         value: INFO
+      # Optional street search while Photon is down. Render asks for the value when the
+      # blueprint is applied; it is never stored in this repository.
+      - key: GEOAPIFY_API_KEY
+        sync: false

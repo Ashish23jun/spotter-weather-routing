@@ -62,7 +62,7 @@ The assessment asks for a web app that helps a truck driver choose the safest ro
 - **G1.** Return 3 distinct truck routes and recommend one, with a reason a driver can check.
 - **G2.** Base each risk on the forecast **at the time the truck will be at that point**, not the weather right now.
 - **G3.** Make the map, checkpoints and the 0–48 h heatmap feel instant and smooth.
-- **G4.** Zero setup: no API keys needed to clone, run or host.
+- **G4.** Zero setup: no API keys needed to clone, run or host. One optional free key (Geoapify) keeps street search working while Photon is down.
 - **G5.** Make the logic easy to audit: every number the user sees can be traced to a written rule.
 
 ### Non-goals
@@ -356,12 +356,12 @@ Measured against the live providers during M2 (cold caches, one laptop):
 Our own CPU time per plan is about 1 s; the rest is waiting on providers.
 
 ### 7.2 Reliability
-- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter.
+- Every upstream call has an explicit timeout (routing 15 s, weather 10 s, geocoding 5 s; Photon 2.5 s, Geoapify 3 s). Connection errors and 5xx responses are retried up to 2 times, with exponential backoff and jitter.
 - **429 fails fast.** The free tiers limit per minute, so retrying a few seconds later only burns more quota. A 429 is retried only when `Retry-After` is ≤ 2 s; otherwise the API answers at once with `503 UPSTREAM_RATE_LIMITED` and a `Retry-After` header (D-20).
 - **Routing:** the public Valhalla server rejects trips whose straight-line span exceeds 1,500 km (932 mi, error 154). Trips over 930 mi go straight to OSRM with a `NO_TRUCK_PROFILE` warning; if Valhalla fails or still refuses, routing falls back to OSRM with `PROVIDER_FALLBACK`. The response says which provider was used (`provider`, `truck_aware`) (D-17).
 - **Truck access near the ends:** Valhalla's truck profile refuses points inside truck-restricted city centres (error 442), though roads exist. It is asked again with a 1 km snapping radius, so the route starts at the nearest truck-legal road; if it still finds none, routing uses OSRM with `NO_TRUCK_ROUTE`.
 - **No road between the places:** OSRM snaps each point to the nearest road *in its whole network*, so New York from London "routes" to a road in Portugal. If a point moved more than 5 km to reach a road, there is no route: `NO_ROUTE`, saying the places may be separated by sea or far from any road.
-- **Geocoding:** Photon (addresses and places, worldwide) first, Open-Meteo geocoding (cities and towns) as fallback. A Photon failure skips it for 5 minutes (circuit breaker), so a dead primary costs one 2.5 s timeout per window instead of one per keystroke. The fallback never trips the breaker (D-19).
+- **Geocoding:** Photon (streets, addresses and places, worldwide) first; then Geoapify (the same kinds of places, from OpenStreetMap) when `GEOAPIFY_API_KEY` is set; then Open-Meteo geocoding (cities and towns only). A failing provider is skipped for 5 minutes (circuit breaker), so a dead one costs one timeout per window instead of one per keystroke; the last never trips. Once one street search has answered, even with nothing, the next street search is skipped (it would only spend Geoapify's 3,000 a day). When no street search could answer, the response says `limited: true` and the input says street search is down instead of "No matches" (D-19).
 - **Reverse geocoding** (naming "My location" and map picks): Photon, then Nominatim (at most one request per second, as its policy asks), then the coordinates themselves ("33.8688° S, 151.2093° E"). Naming never blocks: the place is usable at once by its coordinates, and the name replaces them when it arrives.
 - If weather is unavailable for any checkpoint, the plan **fails with `502 UPSTREAM_UNAVAILABLE`**. We never show a route as safe on partial data (D-8).
 - If the heatmap fails, the routes still display; the map shows a retry button.
@@ -412,7 +412,7 @@ Django's cache framework is used: an in-memory cache by default, or Redis when `
          │ /api/* (same origin)
 ┌────────▼──────────── Django + DRF (one container) ───────────┐
 │ views (thin) → trips.service (orchestrator)                   │
-│                 ├─ geocoding.service ──► Photon               │
+│                 ├─ geocoding.service ──► Photon, Geoapify     │
 │                 │                         └► Open-Meteo geo   │
 │                 ├─ routing.service ────► Valhalla (truck)     │
 │                 │                         └► OSRM (fallback)  │
@@ -465,7 +465,8 @@ The endpoint is **stateless**: the client sends the nodes back, so no server-sid
 | OSRM (router.project-osrm.org) | Long trips and routing fallback | No | Demo server, ~1 request/second | Used for trips over 930 mi and on fallback; car network, so the response is marked `truck_aware: false` |
 | Open-Meteo | Hourly forecast | No | Free for non-commercial use; each location counts as a call: 600/min, 5k/h, 10k/day | Cell rounding, batching, 30 min cache, per-plan budget (§7.3). A commercial key is supported via an optional env var. |
 | Photon | Geocoding, autocomplete and reverse geocoding | No | Fair use | 300 ms debounce, at least 3 characters, 24 h cache, results biased towards the user's location or map view, 2.5 s timeout + circuit breaker |
-| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while Photon is failing; a trailing qualifier ("Springfield, IL", "Paris, France") ranks matching places first; with a nearby point, nearer places rank first; matches on alternate names are dropped when real name matches exist |
+| Geoapify | Street and address search while Photon is failing (autocomplete) | Optional, free | 3,000 requests/day, 5/second; attribution | Left out without `GEOAPIFY_API_KEY`; only when Photon fails; 3 s timeout + circuit breaker; nearby bias; 24 h cache. The key goes in the query string, which is never logged |
+| Open-Meteo geocoding | Geocoding fallback (cities and towns) | No | Free for non-commercial use | Used only while the street searches are failing; a trailing qualifier ("Springfield, IL", "Paris, France") ranks matching places first; with a nearby point, nearer places rank first; matches on alternate names are dropped when real name matches exist |
 | Nominatim | Reverse geocoding fallback | No | At most 1 request/second, a valid User-Agent, no bulk use | Only after Photon fails; requests spaced 1 s apart in the process; 24 h cache |
 
 All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider`, `Geocoder`). Swapping one in, for example HERE Truck Routing, is a single new file plus a setting.
@@ -485,8 +486,10 @@ All providers sit behind adapter interfaces (`RoutingProvider`, `WeatherProvider
 `q` is 2–200 characters; `limit` is 1–10 (default 5). Optional `lat` and `lon` (together) rank places near that point first: the frontend sends the user's location, or the map's centre once zoomed in. Results are worldwide; US places are labelled "City, ST", others "Name, Region, Country".
 
 ```json
-{ "results": [ { "label": "Dallas, TX", "lat": 32.7763, "lon": -96.7969 } ] }
+{ "results": [ { "label": "Dallas, TX", "lat": 32.7763, "lon": -96.7969 } ], "limited": false }
 ```
+
+`limited` is true when every street-capable geocoder failed and only cities and towns were searched (§7.2).
 
 ### 10.1a `GET /api/v1/reverse-geocode?lat=<lat>&lon=<lon>`
 
@@ -656,6 +659,7 @@ Every setting comes from environment variables, documented in `.env.example`:
 | `DJANGO_SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS` | Standard Django settings |
 | `VALHALLA_URL`, `OSRM_URL`, `OPEN_METEO_URL`, `PHOTON_URL`, `OPEN_METEO_GEOCODING_URL` | Provider base URLs |
 | `OPEN_METEO_API_KEY` | Optional, for commercial use |
+| `GEOAPIFY_API_KEY` | Optional free key: street search while Photon is down (§7.2) |
 | `REDIS_URL` | Optional cache backend |
 | `TRUCK_TARE_LB` (35000), `TRUCK_MAX_MPH` (65) | Truck model assumptions |
 | `MAX_TRIP_MI` (3500), `HEATMAP_MAX_NODES` (200), `WEATHER_MAX_POINTS` (350) | Limits (the last two protect the weather budget, §7.3) |
@@ -815,7 +819,7 @@ The checkpoint table is not virtualized. The weather budget (§7.3) caps a route
 | Straight-line trip span > 930 mi | OSRM (the public Valhalla server's cap), with `NO_TRUCK_PROFILE` |
 | Too many forecast points for the interval (very long trip at 10 mi) | `INTERVAL_TOO_FINE`, naming the next wider spacing |
 | A provider's free-tier limit reached | `503 UPSTREAM_RATE_LIMITED` with `Retry-After`, at once |
-| Photon unreachable | Open-Meteo geocoding (cities and towns); Photon skipped for 5 min |
+| Photon unreachable | Geoapify (streets and addresses) if a key is set, else Open-Meteo geocoding (cities and towns) and the input says street search is down; Photon skipped for 5 min |
 | Any checkpoint missing weather | `502`. We never rank on partial data. |
 | Heatmap request fails | Routes still shown; retry button on the map |
 | Every route has No Travel miles | Verdict `NO_SAFE_ROUTE`, red banner: "Delay departure until conditions clear". A **Watch the next 48 hours on the map** button switches the heatmap on and plays the timeline. |
@@ -989,7 +993,7 @@ spotter-weather-routing/
 |---|---|---|---|
 | Public Valhalla server slow or down during review | Medium | High | OSRM fallback; route cache; configurable URL (can self-host Valhalla in Docker) |
 | Open-Meteo per-minute limit reached during a demo (600 locations/min) | Medium | High | Cell rounding, batching, caching, per-plan budget, heatmap on demand, fast clear 503; optional API key |
-| Photon unreachable from the host | Medium | Low | Open-Meteo geocoding fallback with a circuit breaker; suggestions picked in the UI skip server-side geocoding |
+| Photon unreachable from the host | High (seen several times) | Medium | Geoapify (optional free key) for streets, then Open-Meteo for cities, with circuit breakers; the input says when only cities were searched; suggestions picked in the UI skip server-side geocoding |
 | Render cold start makes a bad first impression | High | Medium | Warm up before sharing; noted in the README |
 | Alternates too similar or odd-looking on short trips | Medium | Medium | Overlap and 1.5× time filters; snapping to major roads; honest warning when fewer than 3 |
 | Reviewer disagrees with an interpretation in §5 | Medium | Medium | Every interpretation is written down with its reason (§22); the thresholds are one constants module and easy to change |
@@ -1021,7 +1025,7 @@ Each decision has its own record, with context and consequences, in [`docs/decis
 | D-16 | Apply the load rules as written, even though physics suggests the opposite | Fidelity to the brief; the discrepancy is documented as domain insight |
 | D-17 | Trips over 930 mi (straight line) use OSRM, flagged `truck_aware: false` | The public Valhalla server caps trips at 1,500 km; honest labelling beats a silent failure. Self-hosted Valhalla removes the cap via `VALHALLA_URL`. |
 | D-18 | Refuse plans over the weather budget with `INTERVAL_TOO_FINE` instead of coarsening silently | The user chose the spacing; changing it behind their back would misstate the analysis |
-| D-19 | Geocoding falls back to Open-Meteo, with a circuit breaker on Photon only | Photon was unreachable during development; the breaker turns a dead primary into one short delay per 5 minutes |
+| D-19 | Geocoding falls back to Geoapify (optional key), then Open-Meteo, with circuit breakers (revised) | Photon was unreachable during development and again before shipping; the breakers turn a dead provider into one short delay per 5 minutes. Open-Meteo knows only cities, so streets ("MG Road") vanished during outages; a free Geoapify key keeps them, and without one the input says street search is down |
 | D-20 | A 429 without a short `Retry-After` fails at once with `503 UPSTREAM_RATE_LIMITED` | Per-minute quotas don't reset in seconds; retrying only spends more quota and delays the answer |
 | D-21 | Animate the heatmap by cross-fading one layer per hour, not by interpolating `heatmap-weight` | A data-driven weight change makes MapLibre lay the tiles out again in its worker on every slider move (one frame late at best); opacity is a uniform, applied in the same frame. 49 layers of ≤ 200 points are laid out once, and hidden ones cost nothing |
 | D-22 | Trip places live in a shared draft, editable from the form and the map | Ride-hailing apps set places by search, current location, a tap or a drag; all four must agree, so neither the form nor the map can own them |

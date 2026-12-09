@@ -72,6 +72,7 @@ def parse(
 
 class OpenMeteoGeocoder:
     name = "Open-Meteo geocoding"
+    finds_addresses = False  # GeoNames: cities and towns only
 
     def __init__(self, client: HttpClient) -> None:
         self._client = client

@@ -1,4 +1,4 @@
-"""Geocoding with a primary provider, a fallback, caching and a circuit breaker."""
+"""Geocoding through providers in order, with caching and circuit breakers (design doc §7.2)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from core import cache
 from core.exceptions import ApiError
 from core.http import UpstreamRejectedError, UpstreamTimeoutError, UpstreamUnavailableError
-from modules.geocoding.types import Geocoder, Place, ReverseGeocoder
+from modules.geocoding.types import Geocoder, Place, ReverseGeocoder, SearchResult
 from modules.shared.geo import LatLon
 
 logger = logging.getLogger("api.geocoding")
@@ -38,14 +38,15 @@ def normalize(query: str) -> str:
 
 
 class GeocodingService:
+    """Search asks each geocoder in turn until one finds something: Photon, then Geoapify when
+    a key is set, then Open-Meteo for cities and towns (D-19)."""
+
     def __init__(
-        self,
-        primary: Geocoder,
-        fallback: Geocoder | None = None,
-        reverse_geocoders: Sequence[ReverseGeocoder] = (),
+        self, *geocoders: Geocoder, reverse_geocoders: Sequence[ReverseGeocoder] = ()
     ) -> None:
-        self.primary = primary
-        self.fallback = fallback
+        if not geocoders:
+            raise ValueError("GeocodingService needs at least one geocoder.")
+        self.geocoders = geocoders
         self.reverse_geocoders = tuple(reverse_geocoders)
 
     def _circuit_key(self, provider: Geocoder | ReverseGeocoder) -> str:
@@ -57,8 +58,8 @@ class GeocodingService:
         """Results, or ``None`` if the provider failed.
 
         With ``breaker``, a failure also skips the provider for :data:`CIRCUIT_OPEN_S`, so a dead
-        primary costs one timeout per window instead of one per keystroke. The fallback never
-        trips: it is the last resort.
+        provider costs one timeout per window instead of one per keystroke. The last provider
+        never trips: it is the last resort.
         """
         if breaker and cache.flag(self._circuit_key(provider)):
             return None
@@ -66,39 +67,49 @@ class GeocodingService:
             return provider.search(query, limit, near)
         except (UpstreamUnavailableError, UpstreamTimeoutError, UpstreamRejectedError) as exc:
             logger.warning("geocoder %s failed: %s", provider.name, exc)
-            if breaker and self.fallback is not None:
+            if breaker:
                 cache.set_flag(self._circuit_key(provider), CIRCUIT_OPEN_S)
             return None
 
-    def _search_uncached(self, query: str, limit: int, near: LatLon | None) -> list[Place]:
-        primary = self._try(self.primary, query, limit, near, breaker=True)
-        if primary:
-            return primary
-        fallback = (
-            self._try(self.fallback, query, limit, near, breaker=False) if self.fallback else None
-        )
-        if fallback:
-            return fallback
-        if primary is None and fallback is None:
+    def _search_uncached(self, query: str, limit: int, near: LatLon | None) -> SearchResult:
+        answered = False
+        addresses_searched = False
+        last = len(self.geocoders) - 1
+        for i, provider in enumerate(self.geocoders):
+            if addresses_searched and provider.finds_addresses:
+                continue  # one street search that found nothing is enough (saves the quota)
+            places = self._try(provider, query, limit, near, breaker=i < last)
+            if places is None:
+                continue
+            answered = True
+            addresses_searched = addresses_searched or provider.finds_addresses
+            if places:
+                return SearchResult(places, limited=not addresses_searched)
+        if not answered:
             raise ApiError(
                 "UPSTREAM_UNAVAILABLE",
                 "Address search is unavailable right now. Please try again shortly.",
                 status_code=502,
             )
-        return []
+        return SearchResult([], limited=not addresses_searched)
 
-    def search(self, query: str, limit: int = 5, near: LatLon | None = None) -> list[Place]:
+    def search_result(self, query: str, limit: int = 5, near: LatLon | None = None) -> SearchResult:
+        """Places for ``query``, and whether streets were searched at all (``limited``)."""
         query = normalize(query)[:MAX_QUERY_LEN]
         if len(query) < MIN_QUERY_LEN:
-            return []
+            return SearchResult([])
         key = cache.make_key("geocode", query.lower(), limit, _near_key(near))
         cached = cache.get(key)
-        if cached is not None:
-            return list(cached)
-        results = self._search_uncached(query, limit, near)
-        # Cache misses briefly: a miss may only mean the address-capable primary was down.
-        cache.put(key, results, CACHE_TTL_S if results else EMPTY_CACHE_TTL_S)
-        return results
+        if isinstance(cached, SearchResult):
+            return cached
+        result = self._search_uncached(query, limit, near)
+        # Cache misses and city-only answers briefly: the street search may be back soon.
+        full = bool(result.places) and not result.limited
+        cache.put(key, result, CACHE_TTL_S if full else EMPTY_CACHE_TTL_S)
+        return result
+
+    def search(self, query: str, limit: int = 5, near: LatLon | None = None) -> list[Place]:
+        return self.search_result(query, limit, near).places
 
     def resolve(self, query: str, *, field: str) -> Place:
         """Best match for free text, or a ``LOCATION_NOT_FOUND`` error on ``field``."""

@@ -11,6 +11,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- Searching for a street ("MG Road") found nothing while Photon, the main place search, was
+  down: the fallback knows only cities and towns, and the input said "No matches". Geoapify
+  (optional free key, `GEOAPIFY_API_KEY`) now searches streets and addresses when Photon fails,
+  and when no street search can answer, the input says so and suggests the city or the map.
 - The overweight warning on a trip outside the US and Europe (India, for one) applied the
   80,000 lb US federal limit, and it was in pounds even with km/kg on screen. Such trips now
   claim no limit: above 80,000 lb gross they ask the carrier to check the local one. The weight

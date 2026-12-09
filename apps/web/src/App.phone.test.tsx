@@ -33,7 +33,7 @@ beforeEach(() => {
     'fetch',
     vi.fn<typeof fetch>(async (input) => {
       const url = String(input)
-      if (url.startsWith('/api/v1/geocode/')) return jsonResponse({ results: [] })
+      if (url.startsWith('/api/v1/geocode/')) return jsonResponse({ results: [], limited: false })
       return planHandler()
     }),
   )

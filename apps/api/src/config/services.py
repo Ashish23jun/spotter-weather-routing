@@ -11,10 +11,12 @@ from functools import cache
 from django.conf import settings
 
 from core.http import HttpClient
+from modules.geocoding.providers.geoapify import GeoapifyGeocoder
 from modules.geocoding.providers.nominatim import NominatimReverseGeocoder
 from modules.geocoding.providers.open_meteo import OpenMeteoGeocoder
 from modules.geocoding.providers.photon import PhotonGeocoder
 from modules.geocoding.service import GeocodingService
+from modules.geocoding.types import Geocoder
 from modules.routing.providers.osrm import OsrmProvider
 from modules.routing.providers.valhalla import ValhallaProvider
 from modules.routing.service import RoutingService
@@ -26,6 +28,7 @@ ROUTING_TIMEOUT_S = 15.0
 WEATHER_TIMEOUT_S = 10.0
 PHOTON_TIMEOUT_S = 2.5  # primary geocoder: fail fast to the fallback
 GEOCODING_TIMEOUT_S = 5.0
+GEOAPIFY_TIMEOUT_S = 3.0  # answers in well under a second; per keystroke, so fail fast too
 
 
 def _client(provider: str, url_key: str, timeout_s: float, retries: int = 2) -> HttpClient:
@@ -41,11 +44,17 @@ def _client(provider: str, url_key: str, timeout_s: float, retries: int = 2) -> 
 @cache
 def geocoding_service() -> GeocodingService:
     photon = PhotonGeocoder(_client("Photon", "PHOTON_URL", PHOTON_TIMEOUT_S, retries=0))
-    return GeocodingService(
-        photon,
+    search: list[Geocoder] = [photon]
+    if settings.PROVIDERS["GEOAPIFY_API_KEY"]:
+        geoapify = _client("Geoapify", "GEOAPIFY_URL", GEOAPIFY_TIMEOUT_S, retries=0)
+        search.append(GeoapifyGeocoder(geoapify, settings.PROVIDERS["GEOAPIFY_API_KEY"]))
+    search.append(
         OpenMeteoGeocoder(
             _client("Open-Meteo geocoding", "OPEN_METEO_GEOCODING_URL", GEOCODING_TIMEOUT_S)
-        ),
+        )
+    )
+    return GeocodingService(
+        *search,
         reverse_geocoders=(
             photon,
             NominatimReverseGeocoder(

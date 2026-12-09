@@ -32,6 +32,12 @@ import './map.css'
 
 /** The whole world (design doc D-11); the map moves to the user once they share their location. */
 const INITIAL_VIEW = { longitude: -30, latitude: 30, zoom: 1.4 }
+/** The data behind the routes, risk and place search, credited next to the map's own (§9). */
+const DATA_ATTRIBUTION = [
+  'Weather <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>',
+  'Routes <a href="https://valhalla.github.io/valhalla/" target="_blank" rel="noreferrer">Valhalla</a>, <a href="https://project-osrm.org/" target="_blank" rel="noreferrer">OSRM</a>',
+  'Search <a href="https://photon.komoot.io/" target="_blank" rel="noreferrer">Photon</a>, <a href="https://www.geoapify.com/" target="_blank" rel="noreferrer">Geoapify</a>',
+]
 /** How close to come to a single place (a city with its surroundings). */
 const PLACE_ZOOM = 9
 /** Below this zoom the view is a continent or more: its centre says nothing about "nearby". */
@@ -230,7 +236,7 @@ export function MapView({ styleId, plan, heatmap, onPlaceMoved, insets }: MapVie
       initialViewState={INITIAL_VIEW}
       mapStyle={style.data?.style}
       style={{ width: '100%', height: '100%' }}
-      attributionControl={{ compact: true }}
+      attributionControl={{ compact: true, customAttribution: DATA_ATTRIBUTION }}
       dragRotate={false}
       pitchWithRotate={false}
       interactiveLayerIds={geo ? INTERACTIVE_LAYERS : []}

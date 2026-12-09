@@ -17,8 +17,18 @@ class Place:
         return LatLon(self.lat, self.lon)
 
 
+@dataclass(frozen=True, slots=True)
+class SearchResult:
+    places: list[Place]
+    # Only cities and towns were searched: every street-capable geocoder failed.
+    limited: bool = False
+
+
 class Geocoder(Protocol):
     name: str
+    # Streets and addresses ("MG Road"), not only cities and towns. When every geocoder that
+    # can find them fails, the search says so instead of a bare "no matches".
+    finds_addresses: bool
 
     def search(self, query: str, limit: int, near: LatLon | None = None) -> list[Place]:
         """Places anywhere in the world matching ``query``, best first; ``near`` ranks nearby

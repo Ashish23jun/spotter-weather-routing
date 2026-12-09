@@ -60,7 +60,10 @@ The rules are the brief's, written out in full in [DESIGN.md §5](docs/DESIGN.md
 ## Run it
 
 Requirements: [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io/) 10+ and Node 22+.
-**No API keys:** every data provider is free and keyless.
+**No API keys needed:** every data provider is free and keyless. One optional free key,
+`GEOAPIFY_API_KEY` ([geoapify.com](https://geoapify.com), 3,000 requests a day), keeps street and
+address search working while Photon, the main place search, is down; without it the app finds
+cities and towns during an outage and says so. Put it in a `.env` file (see `.env.example`).
 
 ```bash
 make setup   # install Python and JS dependencies
@@ -80,7 +83,7 @@ make docker  # build and run on http://localhost:8000
 
 The repository has a [`render.yaml`](render.yaml) blueprint. On [render.com](https://render.com),
 choose **New → Blueprint** and pick this repository; Render generates the secret key and adds its
-own host name. Any Docker host works the same way: set `DJANGO_SECRET_KEY` and `ALLOWED_HOSTS`
+own host name, and asks for the optional `GEOAPIFY_API_KEY`. Any Docker host works the same way: set `DJANGO_SECRET_KEY` and `ALLOWED_HOSTS`
 (see [.env.example](.env.example)). The health check is `/api/v1/health/`.
 
 ## Commands
@@ -100,7 +103,7 @@ own host name. Any Docker host works the same way: set `DJANGO_SECRET_KEY` and `
 Browser ─ React + Vite + TS ─ MapLibre GL (WebGL) ─────────── OpenFreeMap tiles
    │ /api/* (same origin)
 Django + DRF, one container
-   views (thin) → trips.service ─┬─ geocoding ── Photon, Open-Meteo geocoding, Nominatim
+   views (thin) → trips.service ─┬─ geocoding ── Photon, Geoapify (optional), Open-Meteo, Nominatim
                                  ├─ routing ──── Valhalla (truck), OSRM (fallback)
                                  ├─ weather ──── Open-Meteo (batched, cached)
                                  └─ pure domain: risk rules, ranking, HOS, checkpoints, heatmap

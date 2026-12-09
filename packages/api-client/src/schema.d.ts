@@ -155,6 +155,8 @@ export interface components {
         };
         GeocodeResponse: {
             results: components["schemas"]["Place"][];
+            /** @description Street and address search is down: only cities and towns were searched. */
+            limited: boolean;
         };
         Health: {
             status: string;

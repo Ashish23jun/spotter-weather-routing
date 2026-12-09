@@ -45,7 +45,8 @@ export function PlaceInput({
 
   const picked = value.point !== undefined
   const geocode = useGeocode(picked ? '' : value.text, near)
-  const suggestions: Place[] = geocode.enabled ? (geocode.data ?? []) : []
+  const suggestions: Place[] = geocode.enabled ? (geocode.data?.results ?? []) : []
+  const citiesOnly = geocode.enabled && geocode.data?.limited === true
   const showList = open && !picked && suggestions.length > 0
 
   function pick(place: Place) {
@@ -77,6 +78,11 @@ export function PlaceInput({
   if (!picked && open && value.text.trim().length >= GEOCODE_MIN_CHARS) {
     if (geocode.isError) status = geocode.error.message
     else if (geocode.isFetching && suggestions.length === 0) status = 'Searching…'
+    else if (geocode.settled && geocode.isSuccess && citiesOnly)
+      status =
+        suggestions.length === 0
+          ? 'Street search is down right now; cities and towns still work. Search the city, then drag its pin, or pick the place on the map.'
+          : 'Street search is down right now: showing cities and towns only.'
     else if (geocode.settled && geocode.isSuccess && suggestions.length === 0)
       status = 'No matches. Add the city, region or country, or pick the place on the map.'
   }

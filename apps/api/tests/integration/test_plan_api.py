@@ -46,6 +46,7 @@ SOUTH = _via(180, 40)
 @dataclass
 class FakeGeocoder:
     name: str = "fake"
+    finds_addresses: bool = True
     places: dict[str, Place] = field(
         default_factory=lambda: {
             "origin town": Place("Origin Town, KS", ORIGIN.lat, ORIGIN.lon),
@@ -413,7 +414,8 @@ def test_geocode(api_client: APIClient, world: World) -> None:
     response = api_client.get("/api/v1/geocode/", {"q": "Dest City"})
     assert response.status_code == 200
     assert response.json() == {
-        "results": [{"label": "Dest City, KS", "lat": DEST.lat, "lon": DEST.lon}]
+        "results": [{"label": "Dest City, KS", "lat": DEST.lat, "lon": DEST.lon}],
+        "limited": False,
     }
 
 

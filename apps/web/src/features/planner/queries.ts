@@ -1,4 +1,4 @@
-import type { GeocodeResponse, Place, PlanRequest, PlanResponse } from '@spotter/api-client'
+import type { GeocodeResponse, PlanRequest, PlanResponse } from '@spotter/api-client'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
@@ -27,12 +27,13 @@ export function usePlan(request: PlanRequest | null) {
 
 /**
  * Place suggestions for an input, debounced and cached per query. `near` (whole degrees, see
- * the draft) ranks nearby places first without hiding well-known ones elsewhere.
+ * the draft) ranks nearby places first without hiding well-known ones elsewhere. `limited`
+ * means street search was down and only cities and towns were searched.
  */
 export function useGeocode(text: string, near: Point | null = null) {
   const query = useDebouncedValue(text.trim(), GEOCODE_DEBOUNCE_MS)
   const enabled = query.length >= GEOCODE_MIN_CHARS
-  const result = useQuery<Place[], ApiError>({
+  const result = useQuery<GeocodeResponse, ApiError>({
     queryKey: ['geocode', query.toLowerCase(), near?.lat ?? null, near?.lon ?? null],
     queryFn: async ({ signal }) => {
       const params = new URLSearchParams({ q: query, limit: '5' })
@@ -40,8 +41,7 @@ export function useGeocode(text: string, near: Point | null = null) {
         params.set('lat', String(near.lat))
         params.set('lon', String(near.lon))
       }
-      const body = await apiRequest<GeocodeResponse>(`/api/v1/geocode/?${params}`, { signal })
-      return body.results
+      return apiRequest<GeocodeResponse>(`/api/v1/geocode/?${params}`, { signal })
     },
     enabled,
     retry: false,

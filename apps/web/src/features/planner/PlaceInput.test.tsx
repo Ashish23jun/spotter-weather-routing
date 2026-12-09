@@ -29,7 +29,9 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('PlaceInput', () => {
   it('suggests places and picks one with the keyboard', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ results: PLACES }))
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ results: PLACES, limited: false }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     const onChange = vi.fn<(v: PlaceValue) => void>()
     renderWithQuery(<Harness onChange={onChange} />)
@@ -58,7 +60,9 @@ describe('PlaceInput', () => {
   })
 
   it('does not search for fewer than 3 characters', async () => {
-    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ results: PLACES }))
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      jsonResponse({ results: PLACES, limited: false }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     renderWithQuery(<Harness onChange={() => {}} />)
     await userEvent.type(screen.getByRole('combobox', { name: 'Origin' }), 'Ch')
@@ -69,7 +73,7 @@ describe('PlaceInput', () => {
   it('editing a picked place drops its coordinates', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn<typeof fetch>(async () => jsonResponse({ results: PLACES })),
+      vi.fn<typeof fetch>(async () => jsonResponse({ results: PLACES, limited: false })),
     )
     const onChange = vi.fn<(v: PlaceValue) => void>()
     renderWithQuery(<Harness onChange={onChange} />)
@@ -78,5 +82,31 @@ describe('PlaceInput', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Chicago, IL' }))
     await userEvent.type(input, 'x')
     expect(onChange).toHaveBeenLastCalledWith({ text: 'Chicago, ILx' })
+  })
+
+  it('says when street search is down instead of "no matches"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => jsonResponse({ results: [], limited: true })),
+    )
+    renderWithQuery(<Harness onChange={() => {}} />)
+    await userEvent.type(screen.getByRole('combobox', { name: 'Origin' }), 'MG Road')
+    expect(
+      await screen.findByText(/Street search is down right now; cities and towns/),
+    ).toBeVisible()
+    expect(screen.queryByText(/No matches/)).not.toBeInTheDocument()
+  })
+
+  it('notes that only cities and towns are listed while street search is down', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async () => jsonResponse({ results: PLACES, limited: true })),
+    )
+    renderWithQuery(<Harness onChange={() => {}} />)
+    await userEvent.type(screen.getByRole('combobox', { name: 'Origin' }), 'Chicago')
+    expect(await screen.findByRole('option', { name: 'Chicago, IL' })).toBeInTheDocument()
+    expect(
+      screen.getByText('Street search is down right now: showing cities and towns only.'),
+    ).toBeVisible()
   })
 })

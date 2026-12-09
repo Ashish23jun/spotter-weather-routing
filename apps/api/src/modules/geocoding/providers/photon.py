@@ -51,6 +51,7 @@ def parse(payload: dict[str, Any], limit: int) -> list[Place]:
 
 class PhotonGeocoder:
     name = "Photon"
+    finds_addresses = True
 
     def __init__(self, client: HttpClient) -> None:
         self._client = client

@@ -7,7 +7,7 @@ driver can check.
 
 - **Live demo:** https://spotter-weather-routing-p0hk.onrender.com (free tier: the first visit
   after a quiet spell takes about 50 s to wake the server)
-- **Walkthrough video:** _added after recording_
+- **Walkthrough video:** https://www.loom.com/share/3e2f9584bdf0461a83c922300041d185
 - **System design:** [docs/DESIGN.md](docs/DESIGN.md): architecture, rules, algorithms and
   decisions, with diagrams
 

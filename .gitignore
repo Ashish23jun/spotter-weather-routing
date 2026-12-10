@@ -27,3 +27,8 @@ coverage/
 
 # Local agent tooling
 .claude/
+
+# Personal notes kept out of the repository: the Loom script and the long-form decision
+# records (the design doc's decision log, §22, is the published version)
+docs/loom-script.md
+docs/decisions/

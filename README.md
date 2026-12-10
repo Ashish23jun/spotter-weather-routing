@@ -5,11 +5,11 @@ A **React + Django** web app that helps a truck driver choose the safest route, 
 the hour the truck will reach each point along them, and recommends one with a reason the
 driver can check.
 
-- **Live demo:** https://spotter-weather-routing-p0hk.onrender.com (free tier: the first visit after a quiet
-  spell takes about 50 s to wake the server)
-- **Walkthrough video:** _added after recording_ ([script](docs/loom-script.md))
-- **Design doc:** [docs/DESIGN.md](docs/DESIGN.md) · **Decision records:**
-  [docs/decisions](docs/decisions/README.md) · **Changelog:** [CHANGELOG.md](CHANGELOG.md)
+- **Live demo:** https://spotter-weather-routing-p0hk.onrender.com (free tier: the first visit
+  after a quiet spell takes about 50 s to wake the server)
+- **Walkthrough video:** _added after recording_
+- **System design:** [docs/DESIGN.md](docs/DESIGN.md): architecture, rules, algorithms and
+  decisions, with diagrams
 
 ![Chicago to Denver: three routes, the recommended one in risk colours, the truck at +14 h on its rest stop, and the weather heatmap around the corridor](docs/images/desktop.jpg)
 
@@ -55,15 +55,16 @@ The rules are the brief's, written out in full in [DESIGN.md §5](docs/DESIGN.md
 
 > **A domain note.** In real crosswinds, _empty or light_ trailers are the most likely to blow
 > over; the brief raises the risk for _heavy_ loads instead. The app applies the brief as written
-> ([D-16](docs/decisions/D-16-load-rules-as-written.md)).
+> ([D-16](docs/DESIGN.md#22-decision-log)).
 
 ## Run it
 
 Requirements: [uv](https://docs.astral.sh/uv/), [pnpm](https://pnpm.io/) 10+ and Node 22+.
 **No API keys needed:** every data provider is free and keyless. One optional free key,
-`GEOAPIFY_API_KEY` ([geoapify.com](https://geoapify.com), 3,000 requests a day), keeps street and
-address search working while Photon, the main place search, is down; without it the app finds
-cities and towns during an outage and says so. Put it in a `.env` file (see `.env.example`).
+`GEOAPIFY_API_KEY` ([geoapify.com](https://geoapify.com), 3,000 requests a day), makes street and
+address search faster: Geoapify is asked first, and the keyless Photon only if it fails. Without
+it, a Photon outage leaves cities and towns only, and the app says so. Put it in a `.env` file
+(see `.env.example`).
 
 ```bash
 make setup   # install Python and JS dependencies
@@ -82,9 +83,11 @@ make docker  # build and run on http://localhost:8000
 ### Deploy to Render
 
 The repository has a [`render.yaml`](render.yaml) blueprint. On [render.com](https://render.com),
-choose **New → Blueprint** and pick this repository; Render generates the secret key and adds its
-own host name, and asks for the optional `GEOAPIFY_API_KEY`. Any Docker host works the same way: set `DJANGO_SECRET_KEY` and `ALLOWED_HOSTS`
-(see [.env.example](.env.example)). The health check is `/api/v1/health/`.
+choose **New → Blueprint** and pick this repository; Render generates the secret key, adds its
+own host name and asks for the optional `GEOAPIFY_API_KEY`. To deploy on every push, install
+[Render's GitHub app](https://github.com/apps/render) on the repository; otherwise use **Manual
+Deploy**. Any Docker host works the same way: set `DJANGO_SECRET_KEY` and `ALLOWED_HOSTS` (see
+[.env.example](.env.example)). The health check is `/api/v1/health/`.
 
 ## Commands
 
@@ -103,7 +106,7 @@ own host name, and asks for the optional `GEOAPIFY_API_KEY`. Any Docker host wor
 Browser ─ React + Vite + TS ─ MapLibre GL (WebGL) ─────────── OpenFreeMap tiles
    │ /api/* (same origin)
 Django + DRF, one container
-   views (thin) → trips.service ─┬─ geocoding ── Photon, Geoapify (optional), Open-Meteo, Nominatim
+   views (thin) → trips.service ─┬─ geocoding ── Geoapify (optional), Photon, Open-Meteo, Nominatim
                                  ├─ routing ──── Valhalla (truck), OSRM (fallback)
                                  ├─ weather ──── Open-Meteo (batched, cached)
                                  └─ pure domain: risk rules, ranking, HOS, checkpoints, heatmap
@@ -111,15 +114,15 @@ Django + DRF, one container
 
 - **The rules are pure functions** (`apps/api/src/modules/risk`, `trips/eta.py`,
   `trips/checkpoints.py`) with no I/O, tested boundary by boundary.
-- **Providers sit behind interfaces** (`RoutingProvider`, `WeatherProvider`, `Geocoder`), with
+- **Providers sit behind interfaces** (`RoutingProvider`, `ForecastProvider`, `Geocoder`), with
   timeouts, retries, caching, a circuit breaker on the geocoder and a weather budget that keeps
   a plan inside Open-Meteo's free limits.
 - **One contract:** drf-spectacular writes the OpenAPI schema, `openapi-typescript` turns it into
   the frontend's types, and CI fails when they drift.
 - **The map stays smooth:** time lives in its own React context, so playback re-renders only the
   slider, the truck and the heatmap; the heatmap cross-fades one layer per hour instead of
-  recomputing ([D-21](docs/decisions/D-21-heatmap-crossfade-layers.md)).
-- **No database** ([D-12](docs/decisions/D-12-no-database.md)): a plan is computed per request;
+  recomputing ([D-21](docs/DESIGN.md#22-decision-log)).
+- **No database** ([D-12](docs/DESIGN.md#22-decision-log)): a plan is computed per request;
   the cache is in memory, or Redis with `REDIS_URL`.
 
 ```
@@ -127,7 +130,7 @@ apps/api/              Django + DRF (src/config, src/core, src/modules/*), pytes
 apps/web/              React + Vite + TypeScript (src/features/*, src/lib)
 packages/api-client/   TypeScript types generated from the API's OpenAPI schema
 infra/docker/          Production Dockerfile; infra/docker-compose.yml runs it locally
-docs/                  Design doc, decision records, Loom script, screenshots
+docs/                  System design (DESIGN.md) and screenshots
 ```
 
 ## Quality

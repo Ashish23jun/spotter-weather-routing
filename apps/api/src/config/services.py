@@ -1,4 +1,4 @@
-"""Composition root: builds each service once from settings (design doc §11.2).
+"""Composition root: builds each service once from settings (design doc §11.5).
 
 Views call these factories instead of constructing providers, so tests can swap in fakes by
 patching one function, and production shares one connection pool per provider.

@@ -1,5 +1,5 @@
 /**
- * Base map styles from OpenFreeMap (free, no API key). Design doc §12.4 / D-2.
+ * Base map styles from OpenFreeMap (free, no API key). Design doc §12.6 / D-2.
  * Positron is the default: its muted palette keeps the risk colors readable.
  */
 export const MAP_STYLES = [
